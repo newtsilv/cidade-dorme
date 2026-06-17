@@ -42,7 +42,7 @@ export function GameClient() {
 
   return (
     <GameBackdrop className="px-5 py-6" contentClassName="mx-auto max-w-7xl pt-28 md:pt-24" visibility="muted">
-      {game.phase === 'NIGHT' ? <NightActionPanel players={game.players} playerId={playerId} role={ownRole} nightTurn={game.nightTurn} timer={game.timer} /> : null}
+      {game.phase === 'NIGHT' ? <NightActionPanel players={game.players} playerId={playerId} role={ownRole} nightTurn={game.nightTurn} /> : null}
       <VoteResolutionOverlay game={game} />
       <GameResultModal game={game} />
 
