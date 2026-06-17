@@ -32,6 +32,7 @@ export type Player = {
   role?: RoleId
   isAlive: boolean
   isHost: boolean
+  isConnected: boolean
   socketId: string
 }
 

@@ -20,6 +20,7 @@ export const roomService = {
       avatar,
       isAlive: true,
       isHost: true,
+      isConnected: true,
       socketId,
     }
     const room: Room = {
@@ -46,6 +47,7 @@ export const roomService = {
       avatar,
       isAlive: true,
       isHost: false,
+      isConnected: true,
       socketId,
     }
     room.players.push(player)
@@ -67,6 +69,25 @@ export const roomService = {
     if (!room || !player) throw new Error('Jogador nao encontrado')
     player.avatar = avatar
     return room
+  },
+
+  disconnect(playerId?: string) {
+    const room = this.getRoomByPlayer(playerId)
+    const player = room?.players.find((candidate) => candidate.id === playerId)
+    if (!room || !player) return undefined
+
+    player.isConnected = false
+    return room
+  },
+
+  reconnect({ roomId, playerId, socketId }: { roomId: string; playerId: string; socketId: string }) {
+    const room = this.getRoom(roomId)
+    const player = room?.players.find((candidate) => candidate.id === playerId)
+    if (!room || !player) return undefined
+
+    player.socketId = socketId
+    player.isConnected = true
+    return { room, player }
   },
 
   leave(playerId?: string) {

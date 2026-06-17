@@ -7,6 +7,7 @@ export type PublicRoom = Omit<Room, 'players'> & {
 export type ClientToServerEvents = {
   'room:create': (payload: { name: string; avatar: string }, callback?: (response: RoomResponse) => void) => void
   'room:join': (payload: { code: string; name: string; avatar: string }, callback?: (response: RoomResponse) => void) => void
+  'player:reconnect': (payload: { roomId: string; playerId: string }) => void
   'player:updateAvatar': (payload: { avatar: string }) => void
   'player:leave': () => void
   'game:start': () => void

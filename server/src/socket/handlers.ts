@@ -7,6 +7,9 @@ import type { ClientToServerEvents, InterServerEvents, ServerToClientEvents, Soc
 type Io = Server<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>
 type AppSocket = Socket<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>
 
+const DISCONNECT_GRACE_MS = 30_000
+const pendingDisconnects = new Map<string, NodeJS.Timeout>()
+
 const isValidName = (name: string): boolean => name.trim().length >= 2 && name.trim().length <= 24
 
 const emitRoom = (io: Io, roomId: string, revealRoles = false) => {
@@ -21,6 +24,26 @@ const handleError = (socket: AppSocket, error: unknown) => {
 
 export const registerSocketHandlers = (io: Io) => {
   io.on('connection', (socket) => {
+    socket.on('player:reconnect', ({ roomId, playerId }) => {
+      const pendingDisconnect = pendingDisconnects.get(playerId)
+      if (pendingDisconnect) {
+        clearTimeout(pendingDisconnect)
+        pendingDisconnects.delete(playerId)
+      }
+
+      const reconnected = roomService.reconnect({ roomId, playerId, socketId: socket.id })
+      if (!reconnected) return
+
+      socket.data.playerId = playerId
+      socket.data.roomId = roomId
+      socket.join(roomId)
+      emitRoom(io, roomId)
+
+      const state = gameService.state(roomId, reconnected.room.players)
+      if (state.phase !== 'LOBBY') socket.emit('game:phaseChanged', state)
+      if (reconnected.player.role) socket.emit('game:roleAssigned', { role: reconnected.player.role })
+    })
+
     socket.on('room:create', ({ name, avatar }, callback) => {
       try {
         if (!isValidName(name)) throw new Error('Nome deve ter entre 2 e 24 caracteres')

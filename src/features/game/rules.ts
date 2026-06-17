@@ -108,5 +108,6 @@ export const sanitizePlayers = (players: Player[], revealRoles: boolean): Public
     avatar: player.avatar,
     isAlive: player.isAlive,
     isHost: player.isHost,
+    isConnected: player.isConnected,
     ...(revealRoles ? { role: player.role } : {}),
   }))

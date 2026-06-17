@@ -11,11 +11,25 @@ export const useSocketEvents = () => {
   useEffect(() => {
     const socket = getSocket()
     const store = useGameStore.getState()
+    const reconnectSession = () => {
+      const current = useGameStore.getState()
+      const roomId = current.room?.id ?? current.game?.roomId
+      if (roomId && current.playerId) socket.emit('player:reconnect', { roomId, playerId: current.playerId })
+    }
 
+    socket.on('connect', reconnectSession)
     socket.on('room:updated', (room) => useGameStore.getState().setRoom(room))
     socket.on('game:started', (game) => {
       useGameStore.getState().setGame(game)
       router.push(`/game/${game.roomId}`)
+    })
+    socket.on('game:replayed', (room) => {
+      const current = useGameStore.getState()
+      current.setRoom(room)
+      current.setGame(undefined)
+      current.setOwnRole(undefined)
+      current.setDetectiveResult(undefined)
+      router.push(`/room/${room.id}`)
     })
     socket.on('game:roleAssigned', ({ role }) => useGameStore.getState().setOwnRole(role))
     socket.on('game:phaseChanged', (game) => useGameStore.getState().setGame(game))

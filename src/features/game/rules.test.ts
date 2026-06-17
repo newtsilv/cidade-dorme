@@ -21,6 +21,7 @@ const players = (count: number): Player[] =>
     avatar: `avatar-${index + 1}`,
     isAlive: true,
     isHost: index === 0,
+    isConnected: true,
     socketId: `socket-${index + 1}`,
   }))
 
