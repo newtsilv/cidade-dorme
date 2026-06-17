@@ -51,8 +51,10 @@ export const useSocketEvents = () => {
 
     return () => {
       store.setError(undefined)
+      socket.off('connect', reconnectSession)
       socket.off('room:updated')
       socket.off('game:started')
+      socket.off('game:replayed')
       socket.off('game:roleAssigned')
       socket.off('game:phaseChanged')
       socket.off('game:timerUpdated')
