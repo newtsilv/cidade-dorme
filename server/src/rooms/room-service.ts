@@ -108,5 +108,25 @@ export const roomService = {
     return room
   },
 
+  resetForReplay(roomId: string) {
+    const room = this.getRoom(roomId)
+    if (!room) return undefined
+
+    room.status = 'lobby'
+    room.players = room.players.map((player, index) => ({
+      ...player,
+      role: undefined,
+      isAlive: true,
+      isHost: player.id === room.hostId || (index === 0 && !room.players.some((candidate) => candidate.id === room.hostId)),
+    }))
+    if (!room.players.some((player) => player.id === room.hostId)) room.hostId = room.players[0]?.id ?? room.hostId
+
+    return room
+  },
+
   publicRoom: toPublicRoom,
+
+  clear() {
+    rooms.clear()
+  },
 }
