@@ -7,6 +7,13 @@ let socket: Socket<ServerToClientEvents, ClientToServerEvents> | undefined
 
 export const getSocketUrl = (): string => process.env.NEXT_PUBLIC_SOCKET_URL ?? 'http://localhost:4000'
 
+export const normalizeSocketAck = <T>(errorOrResponse: unknown, response?: T): T | undefined => {
+  if (response !== undefined) return response
+  if (errorOrResponse instanceof Error || errorOrResponse == null) return undefined
+
+  return errorOrResponse as T
+}
+
 export const getSocket = (): Socket<ServerToClientEvents, ClientToServerEvents> => {
   if (!socket) {
     socket = io(getSocketUrl(), {

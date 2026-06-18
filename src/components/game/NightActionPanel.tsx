@@ -6,7 +6,8 @@ import { PlayerCard } from './PlayerCard'
 import { GameBackdrop } from '@/components/layout/GameBackdrop'
 import { Button } from '@/components/ui/Button'
 import type { NightActionType, NightTurn, PublicPlayer, RoleId } from '@/features/game/types'
-import { getSocket } from '@/lib/socket'
+import { getSocket, normalizeSocketAck } from '@/lib/socket'
+import type { ActionResponse } from '../../../server/src/socket/events'
 
 const actionDetails: Partial<Record<RoleId, { title: string; helper: string; type: NightActionType }>> = {
   assassin: {
@@ -36,15 +37,17 @@ export function NightActionPanel({ players, playerId, role, nightTurn }: { playe
 
   const chooseTarget = (targetId: string) => {
     if (!action || submitted) return
-    getSocket().emit('game:nightAction', { targetId, type: action.type }, (response) => {
-      if (response.ok) setSubmission({ nightTurn, submitted: true })
+    getSocket().emit('game:nightAction', { targetId, type: action.type }, (errorOrResponse: unknown, ackResponse?: ActionResponse) => {
+      const response = normalizeSocketAck(errorOrResponse, ackResponse)
+      if (response?.ok) setSubmission({ nightTurn, submitted: true })
     })
   }
 
   const continueNight = () => {
     if (submitted) return
-    getSocket().emit('game:nightContinue', (response) => {
-      if (response.ok) setSubmission({ nightTurn, submitted: true })
+    getSocket().emit('game:nightContinue', (errorOrResponse: unknown, ackResponse?: ActionResponse) => {
+      const response = normalizeSocketAck(errorOrResponse, ackResponse)
+      if (response?.ok) setSubmission({ nightTurn, submitted: true })
     })
   }
 
