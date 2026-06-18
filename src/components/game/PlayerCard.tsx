@@ -10,11 +10,12 @@ type PlayerCardProps = {
   selected?: boolean
   disabled?: boolean
   voted?: boolean
+  ownVoted?: boolean
   disableHover?: boolean
   onClick?: () => void
 }
 
-export function PlayerCard({ player, selected, disabled, voted, disableHover, onClick }: PlayerCardProps) {
+export function PlayerCard({ player, selected, disabled, voted, ownVoted, disableHover, onClick }: PlayerCardProps) {
   const avatar = AVATARS.find((option) => option.id === player.avatar) ?? AVATARS[0]
   const roleName = player.role ? getRole(player.role as RoleId).name : undefined
 
@@ -31,6 +32,11 @@ export function PlayerCard({ player, selected, disabled, voted, disableHover, on
         !disabled && onClick && !disableHover && 'hover:-translate-y-1',
       )}
     >
+      {ownVoted ? (
+        <span className="absolute right-2 top-2 z-10 rounded-full border-2 border-[#171717] bg-[#eac8a6] px-2 py-1 text-[10px] font-black uppercase tracking-[0.16em] text-[#171717] shadow-[3px_3px_0_#5e7381]">
+          Seu voto
+        </span>
+      ) : null}
       <div
         className="flex h-full flex-col justify-between rounded-[0.8rem_1.15rem_0.75rem_1rem] bg-cover bg-center p-3 text-[#dacbb6]"
         style={{ backgroundImage: `linear-gradient(to top, rgba(23,23,23,0.92), rgba(23,23,23,0.22) 54%, rgba(23,23,23,0.08)), url('${avatar.imagePath}')` }}

@@ -90,6 +90,7 @@ export const registerSocketHandlers = (io: Io) => {
         const playerId = socket.data.playerId
         if (!room || !playerId) throw new Error('Sala nao encontrada')
         if (room.hostId !== playerId) throw new Error('Apenas o host pode iniciar')
+        if (room.status !== 'lobby') throw new Error('Jogo ja iniciado')
         if (room.players.length < 4) throw new Error('Minimo de 4 jogadores para iniciar')
         room.status = 'playing'
         gameService.start({ io, roomId: room.id, players: room.players })

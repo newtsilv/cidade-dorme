@@ -11,6 +11,8 @@ export type RoleId = 'citizen' | 'assassin' | 'detective' | 'doctor' | 'liar'
 
 export type NightTurn = 'NIGHT_INTRO' | 'NIGHT_ACTIONS' | 'ASSASSIN_TURN' | 'DOCTOR_TURN' | 'DETECTIVE_TURN' | 'NIGHT_END'
 
+export type DayTurn = 'DAY_RESULT' | 'DAY_VOTING'
+
 export type Team = 'citizens' | 'assassins' | 'solo'
 
 export type ActionType = 'kill' | 'protect' | 'guess-assassin' | 'none'
@@ -69,7 +71,9 @@ export type GameState = {
   nightActions: NightAction[]
   winner?: Winner
   nightTurn?: NightTurn
+  dayTurn?: DayTurn
   lastNightEliminatedPlayerId?: string
+  lastNightSavedPlayerId?: string
   lastVoteEliminatedPlayerId?: string
 }
 

@@ -33,9 +33,9 @@ export const useSocketEvents = () => {
     })
     socket.on('game:roleAssigned', ({ role }) => useGameStore.getState().setOwnRole(role))
     socket.on('game:phaseChanged', (game) => useGameStore.getState().setGame(game))
-    socket.on('game:timerUpdated', ({ timer }) => {
+    socket.on('game:timerUpdated', ({ phase, timer }) => {
       const current = useGameStore.getState().game
-      if (current) useGameStore.getState().setGame({ ...current, timer })
+      if (current?.phase === phase) useGameStore.getState().setGame({ ...current, timer })
     })
     socket.on('game:voteUpdated', ({ votedPlayerIds }) => {
       const current = useGameStore.getState().game

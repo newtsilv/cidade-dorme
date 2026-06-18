@@ -21,4 +21,17 @@ describe('PlayerList', () => {
 
     expect(html).not.toContain('hover:-translate-y-1')
   })
+
+  test('marks only the local player vote', () => {
+    const html = renderToStaticMarkup(
+      createElement(PlayerList, {
+        players,
+        ownVotedPlayerId: 'player-2',
+      }),
+    )
+
+    expect(html).toContain('Seu voto')
+    expect(html).toContain('Ana')
+    expect(html).toContain('Beto')
+  })
 })

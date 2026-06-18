@@ -3,6 +3,7 @@ import {
   nextPhase,
   NIGHT_TURN_DURATIONS,
   PHASE_DURATIONS,
+  DAY_TURN_DURATIONS,
 } from '../../../src/features/game/game-machine'
 import {
   assignRoles,
@@ -12,7 +13,7 @@ import {
   resolveVote,
   sanitizePlayers,
 } from '../../../src/features/game/rules'
-import type { GamePhase, GameState, NightAction, NightActionType, NightTurn, Player, Winner } from '../../../src/features/game/types'
+import type { DayTurn, GamePhase, GameState, NightAction, NightActionType, NightTurn, Player, Winner } from '../../../src/features/game/types'
 import type { ClientToServerEvents, InterServerEvents, ServerToClientEvents, SocketData } from '../socket/events'
 
 type Io = Server<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>
@@ -29,7 +30,9 @@ type InternalGame = {
   doctorSelfProtections: Record<string, number>
   winner?: Winner
   nightTurn?: NightTurn
+  dayTurn?: DayTurn
   lastNightEliminatedPlayerId?: string
+  lastNightSavedPlayerId?: string
   lastVoteEliminatedPlayerId?: string
   interval?: NodeJS.Timeout
 }
@@ -48,7 +51,9 @@ const buildState = (roomId: string, players: Player[], revealRoles = false): Gam
     nightActions: game?.nightActions ?? [],
     winner: game?.winner,
     nightTurn: game?.nightTurn,
+    dayTurn: game?.dayTurn,
     lastNightEliminatedPlayerId: game?.lastNightEliminatedPlayerId,
+    lastNightSavedPlayerId: game?.lastNightSavedPlayerId,
     lastVoteEliminatedPlayerId: game?.lastVoteEliminatedPlayerId,
   }
 }
@@ -75,7 +80,7 @@ const actionTypeForRole = (role?: Player['role']): NightActionType | undefined =
 }
 
 const resolveDiscussionVotes = ({ io, players, roomId, game }: { io: Io; players: Player[]; roomId: string; game: InternalGame }) => {
-  const vote = resolveVote({ players, votes: game.votes })
+  const vote = resolveVote({ players, votes: game.votes, skippedPlayerIds: [...game.skips] })
   game.lastVoteEliminatedPlayerId = vote.eliminatedPlayerId
   if (vote.eliminatedPlayerId) {
     const eliminated = players.find((player) => player.id === vote.eliminatedPlayerId)
@@ -86,8 +91,16 @@ const resolveDiscussionVotes = ({ io, players, roomId, game }: { io: Io; players
   game.votes = {}
 }
 
+const finishDiscussionIfReady = ({ io, players, roomId, game }: { io: Io; players: Player[]; roomId: string; game: InternalGame }) => {
+  const readyPlayerIds = new Set([...Object.keys(game.votes), ...game.skips])
+  const aliveIds = players.filter((player) => player.isAlive).map((player) => player.id)
+  if (aliveIds.every((playerId) => readyPlayerIds.has(playerId))) gameService.advance({ io, players, roomId })
+}
+
 export const gameService = {
   start({ io, roomId, players }: { io: Io; roomId: string; players: Player[] }) {
+    if (games.has(roomId)) throw new Error('Jogo ja iniciado')
+
     const assignedPlayers = assignRoles(players)
     players.splice(0, players.length, ...assignedPlayers)
 
@@ -158,8 +171,10 @@ export const gameService = {
   finishNightIfReady({ io, players, roomId }: { io: Io; players: Player[]; roomId: string }) {
     const game = games.get(roomId)
     if (!game || game.phase !== 'NIGHT') return
-    const aliveIds = players.filter((player) => player.isAlive).map((player) => player.id)
-    if (aliveIds.some((playerId) => !game.nightReady.has(playerId))) return
+    const readyPlayerIds = players
+      .filter((player) => player.isAlive)
+      .map((player) => player.id)
+    if (readyPlayerIds.some((playerId) => !game.nightReady.has(playerId))) return
 
     this.advance({ io, players, roomId })
   },
@@ -168,22 +183,22 @@ export const gameService = {
     const game = games.get(roomId)
     const voter = players.find((player) => player.id === voterId)
     const target = players.find((player) => player.id === targetId)
-    if (!game || game.phase !== 'DAY_DISCUSSION') throw new Error('Votacao indisponivel agora')
+    if (!game || game.phase !== 'DAY_DISCUSSION' || game.dayTurn !== 'DAY_VOTING') throw new Error('Votacao indisponivel agora')
     if (!voter?.isAlive || !target?.isAlive) throw new Error('Apenas vivos podem votar e receber votos')
 
     game.votes[voterId] = targetId
-    const aliveCount = players.filter((player) => player.isAlive).length
     io.to(roomId).emit('game:voteUpdated', { votedPlayerIds: Object.keys(game.votes) })
-    if (Object.keys(game.votes).length >= aliveCount) this.advance({ io, players, roomId })
+    finishDiscussionIfReady({ io, players, roomId, game })
   },
 
   skip({ io, players, roomId, playerId }: { io: Io; players: Player[]; roomId: string; playerId: string }) {
     const game = games.get(roomId)
     const player = players.find((candidate) => candidate.id === playerId)
-    if (!game || game.phase !== 'DAY_DISCUSSION') throw new Error('So e possivel pular durante discussao')
+    if (!game || game.phase !== 'DAY_DISCUSSION' || game.dayTurn !== 'DAY_VOTING') throw new Error('So e possivel pular durante discussao')
     if (!player?.isAlive) throw new Error('Jogador morto nao pode pular')
+    if (game.votes[playerId]) throw new Error('Voce ja votou')
     game.skips.add(playerId)
-    if (game.skips.size >= players.filter((candidate) => candidate.isAlive).length) this.advance({ io, players, roomId })
+    finishDiscussionIfReady({ io, players, roomId, game })
   },
 
   runTimer({ io, players, roomId }: { io: Io; players: Player[]; roomId: string }) {
@@ -212,6 +227,7 @@ export const gameService = {
       }
       const night = resolveNight({ players, actions: game.nightActions })
       game.lastNightEliminatedPlayerId = night.eliminatedPlayerId
+      game.lastNightSavedPlayerId = night.savedPlayerId
       if (night.eliminatedPlayerId) {
         const victim = players.find((player) => player.id === night.eliminatedPlayerId)
         if (victim) victim.isAlive = false
@@ -222,11 +238,15 @@ export const gameService = {
       game.nightTurn = undefined
     }
 
-    if (game.phase === 'DAY_DISCUSSION') {
-      resolveDiscussionVotes({ io, players, roomId, game })
+    if (game.phase === 'DAY_DISCUSSION' && game.dayTurn === 'DAY_RESULT') {
+      game.dayTurn = 'DAY_VOTING'
+      game.timer = DAY_TURN_DURATIONS.DAY_VOTING
+      io.to(roomId).emit('game:phaseChanged', buildState(roomId, players))
+      this.runTimer({ io, players, roomId })
+      return
     }
 
-    if (game.phase === 'VOTING') {
+    if (game.phase === 'DAY_DISCUSSION') {
       resolveDiscussionVotes({ io, players, roomId, game })
     }
 
@@ -243,11 +263,21 @@ export const gameService = {
     if (game.phase === 'NIGHT') {
       game.round += 1
       game.lastNightEliminatedPlayerId = undefined
+      game.lastNightSavedPlayerId = undefined
       game.lastVoteEliminatedPlayerId = undefined
       game.nightTurn = 'NIGHT_INTRO'
     }
+    if (game.phase === 'DAY_DISCUSSION') {
+      game.dayTurn = 'DAY_RESULT'
+    } else {
+      game.dayTurn = undefined
+    }
     game.skips.clear()
-    game.timer = game.phase === 'NIGHT' && game.nightTurn ? NIGHT_TURN_DURATIONS[game.nightTurn] : durationFor(game.phase)
+    game.timer = game.phase === 'NIGHT' && game.nightTurn
+      ? NIGHT_TURN_DURATIONS[game.nightTurn]
+      : game.phase === 'DAY_DISCUSSION' && game.dayTurn
+        ? DAY_TURN_DURATIONS[game.dayTurn]
+        : durationFor(game.phase)
     io.to(roomId).emit('game:phaseChanged', buildState(roomId, players))
     if (game.timer > 0) this.runTimer({ io, players, roomId })
   },

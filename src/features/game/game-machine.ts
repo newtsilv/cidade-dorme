@@ -39,6 +39,11 @@ export const NIGHT_TURN_DURATIONS: Record<NightTurn, number> = {
   NIGHT_END: 4,
 }
 
+export const DAY_TURN_DURATIONS = {
+  DAY_RESULT: 10,
+  DAY_VOTING: PHASE_DURATIONS.DAY_DISCUSSION,
+} as const
+
 const NIGHT_TURN_ORDER: NightTurn[] = ['ASSASSIN_TURN', 'DOCTOR_TURN', 'DETECTIVE_TURN']
 
 export const roleForNightTurn = (turn: NightTurn): RoleId | undefined => {

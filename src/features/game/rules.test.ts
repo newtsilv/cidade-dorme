@@ -66,6 +66,7 @@ describe('game rules', () => {
     })
 
     expect(result.eliminatedPlayerId).toBeUndefined()
+    expect(result.savedPlayerId).toBe(victim.id)
   })
 
   test('vote elimination gives liar immediate solo victory', () => {
@@ -92,6 +93,21 @@ describe('game rules', () => {
     const result = resolveVote({
       players: table,
       votes: { p1: 'p2', p2: 'p1' },
+    })
+
+    expect(result).toEqual({})
+  })
+
+  test('skip majority eliminates nobody even with a vote against a player', () => {
+    const table = players(4).map((player, index) => ({
+      ...player,
+      role: index === 0 ? ('assassin' as const) : ('citizen' as const),
+    }))
+
+    const result = resolveVote({
+      players: table,
+      votes: { p1: 'p2' },
+      skippedPlayerIds: ['p2', 'p3', 'p4'],
     })
 
     expect(result).toEqual({})

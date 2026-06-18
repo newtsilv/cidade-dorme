@@ -19,7 +19,7 @@ const overlays = {
 
 export function GameBackdrop({ children, className, contentClassName, visibility = 'balanced' }: GameBackdropProps) {
   return (
-    <main className={cn('relative min-h-screen bg-[#171717] text-[#dacbb6]', className)}>
+    <main className={cn('relative box-border min-h-screen bg-[#171717] text-[#dacbb6]', className)}>
       <div
         className="fixed inset-0 bg-cover bg-[center_18%] opacity-95 saturate-90"
         style={{ backgroundImage: `${overlays[visibility]}, url('/avatars/manel%20(4).svg')` }}

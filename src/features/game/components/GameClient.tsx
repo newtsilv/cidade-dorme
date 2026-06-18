@@ -7,6 +7,7 @@ import { GameTimer } from '@/components/game/GameTimer'
 import { GameBackdrop } from '@/components/layout/GameBackdrop'
 import { NightActionPanel } from '@/components/game/NightActionPanel'
 import { PhaseBanner } from '@/components/game/PhaseBanner'
+import { PlayerCard } from '@/components/game/PlayerCard'
 import { PlayerList } from '@/components/game/PlayerList'
 import { RoleRevealCard } from '@/components/game/RoleRevealCard'
 import { SkipButton } from '@/components/game/SkipButton'
@@ -19,7 +20,13 @@ import { getSocket } from '@/lib/socket'
 export function GameClient() {
   useSocketEvents()
   const { game, ownRole, playerId, messages, detectiveResult, error } = useGameStore()
-  const [selectedVoteTargetId, setSelectedVoteTargetId] = useState<string>()
+  const voteScope = game ? `${game.round}:${game.phase}:${game.dayTurn ?? 'none'}` : 'none'
+  const [voteState, setVoteState] = useState<{ scope: string; selectedTargetId?: string; confirmedTargetId?: string }>({ scope: voteScope })
+
+  if (voteState.scope !== voteScope) {
+    setVoteState({ scope: voteScope })
+  }
+  const scopedVoteState = voteState.scope === voteScope ? voteState : { scope: voteScope }
 
   if (!game) {
     return <GameBackdrop className="grid place-items-center p-5" visibility="strong">Aguardando estado da partida...</GameBackdrop>
@@ -27,27 +34,34 @@ export function GameClient() {
 
   const me = game.players.find((player) => player.id === playerId)
   const votedIds = Object.keys(game.votes)
-  const canVote = Boolean(game.phase === 'DAY_DISCUSSION' && me?.isAlive && playerId && !votedIds.includes(playerId))
-  const selectedVoteTarget = game.players.find((player) => player.id === selectedVoteTargetId)
+  const showingNightResult = game.phase === 'DAY_DISCUSSION' && game.dayTurn === 'DAY_RESULT'
+  const showingVoting = game.phase === 'DAY_DISCUSSION' && game.dayTurn === 'DAY_VOTING'
+  const canVote = Boolean(showingVoting && me?.isAlive && playerId && !votedIds.includes(playerId))
+  const hasVoted = Boolean(playerId && (votedIds.includes(playerId) || scopedVoteState.confirmedTargetId))
+  const selectedVoteTarget = game.players.find((player) => player.id === scopedVoteState.selectedTargetId)
   const playerDiedTonight = Boolean(playerId && game.lastNightEliminatedPlayerId === playerId)
   const nightDeath = game.lastNightEliminatedPlayerId
     ? game.players.find((player) => player.id === game.lastNightEliminatedPlayerId)?.name
     : undefined
+  const nightSaved = Boolean(game.lastNightSavedPlayerId)
+  const nightResultPlayer = game.lastNightEliminatedPlayerId
+    ? game.players.find((player) => player.id === game.lastNightEliminatedPlayerId)
+    : undefined
 
   const confirmVote = () => {
-    if (!selectedVoteTargetId) return
-    getSocket().emit('game:vote', { targetId: selectedVoteTargetId })
-    setSelectedVoteTargetId(undefined)
+    if (!scopedVoteState.selectedTargetId) return
+    getSocket().emit('game:vote', { targetId: scopedVoteState.selectedTargetId })
+    setVoteState({ scope: voteScope, confirmedTargetId: scopedVoteState.selectedTargetId })
   }
 
   return (
-    <GameBackdrop className="px-5 py-6" contentClassName="mx-auto max-w-7xl pt-28 md:pt-24" visibility="muted">
+    <GameBackdrop className="px-5 py-6" contentClassName="mx-auto max-w-7xl" visibility="muted">
       {game.phase === 'NIGHT' ? <NightActionPanel players={game.players} playerId={playerId} role={ownRole} nightTurn={game.nightTurn} /> : null}
       <VoteResolutionOverlay game={game} />
       <GameResultModal game={game} />
 
-      {game.phase !== 'NIGHT' ? (
-        <div className="fixed inset-x-4 top-4 z-[90] grid gap-4 md:grid-cols-[1fr_auto]">
+      {game.phase !== 'NIGHT' && game.phase !== 'RESOLUTION' && game.phase !== 'GAME_OVER' ? (
+        <div className="mb-6 grid gap-4 md:grid-cols-[1fr_auto]">
           <PhaseBanner phase={game.phase} />
           <GameTimer seconds={game.timer} />
         </div>
@@ -57,11 +71,13 @@ export function GameClient() {
         <div className="py-10"><RoleRevealCard role={ownRole} /></div>
       ) : null}
 
-      {game.phase === 'DAY_DISCUSSION' ? (
+      {showingNightResult ? (
         <section className="mb-5 bg-[#dacbb6]/95 p-4 text-[#171717] shadow-[7px_8px_0_rgba(94,115,129,0.72)] [clip-path:polygon(1%_0,99%_2%,100%_100%,0_96%)]">
-          <p className="text-sm font-black uppercase tracking-[0.3em] text-[#5e7381]">A cidade acordou</p>
-          <h2 className="font-display text-3xl font-black leading-none tracking-[-0.05em]">{nightDeath ? `${nightDeath} morreu durante a noite.` : 'Ninguem morreu durante a noite.'}</h2>
+          <h2 className="font-display text-3xl font-black leading-none tracking-[-0.05em]">
+            {nightDeath ? `${nightDeath} morreu durante a noite.` : nightSaved ? 'O medico salvou alguem durante a noite.' : 'Ninguem morreu durante a noite.'}
+          </h2>
           {playerDiedTonight ? <p className="mt-3 bg-red-900 px-4 py-3 text-sm font-black uppercase tracking-[0.18em] text-[#eac8a6] shadow-[4px_5px_0_#171717] [clip-path:polygon(2%_0,98%_3%,100%_100%,0_96%)]">Voce morreu. Agora observe a cidade decidir.</p> : null}
+          {nightResultPlayer ? <div className="mx-auto mt-5 max-w-xs"><PlayerCard player={nightResultPlayer} /></div> : null}
         </section>
       ) : null}
 
@@ -73,7 +89,7 @@ export function GameClient() {
 
       {error ? <p className="mb-5 rounded-xl border border-red-400/30 bg-red-500/10 p-3 text-sm text-red-100">{error}</p> : null}
 
-      {game.phase === 'DAY_DISCUSSION' ? (
+      {showingVoting ? (
         <div className="grid gap-5 lg:grid-cols-[1fr_360px]">
           <div className="space-y-5">
             <PlayerList
@@ -81,13 +97,14 @@ export function GameClient() {
               votedIds={votedIds}
               disabled={!canVote}
               disableCardHover
-              selectedPlayerId={selectedVoteTargetId}
+              selectedPlayerId={scopedVoteState.selectedTargetId}
+              ownVotedPlayerId={votedIds.includes(playerId ?? '') ? scopedVoteState.confirmedTargetId : undefined}
               excludePlayerId={playerId}
-              onSelectPlayer={setSelectedVoteTargetId}
+              onSelectPlayer={(targetId) => setVoteState({ ...scopedVoteState, scope: voteScope, selectedTargetId: targetId })}
             />
           </div>
           <aside className="space-y-4">
-            <SkipButton disabled={!me?.isAlive} />
+            <SkipButton disabled={!me?.isAlive || hasVoted} />
             <ChatBox messages={messages} disabled={!me?.isAlive} />
           </aside>
         </div>
@@ -99,7 +116,7 @@ export function GameClient() {
             <h2 className="font-display mt-2 text-5xl font-black leading-none tracking-[-0.06em]">{selectedVoteTarget.name}?</h2>
             <p className="mt-3 text-sm font-bold text-[#171717]/70">Essa carta sera seu voto nesta rodada.</p>
             <div className="mt-5 flex flex-wrap justify-center gap-3">
-              <Button variant="ghost" onClick={() => setSelectedVoteTargetId(undefined)}>Cancelar</Button>
+              <Button variant="ghost" onClick={() => setVoteState({ ...scopedVoteState, scope: voteScope, selectedTargetId: undefined })}>Cancelar</Button>
               <Button onClick={confirmVote}>Confirmar voto</Button>
             </div>
           </div>

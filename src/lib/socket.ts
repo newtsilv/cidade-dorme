@@ -18,8 +18,6 @@ export const getSocket = (): Socket<ServerToClientEvents, ClientToServerEvents> 
   if (!socket) {
     socket = io(getSocketUrl(), {
       autoConnect: true,
-      ackTimeout: 10_000,
-      retries: 3,
       reconnectionDelayMax: 10_000,
       timeout: 20_000,
     })

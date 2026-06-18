@@ -48,7 +48,7 @@ export const resolveNight = ({
 }: {
   players: Player[]
   actions: NightAction[]
-}): { eliminatedPlayerId?: string } => {
+}): { eliminatedPlayerId?: string; savedPlayerId?: string } => {
   const kill = actions.find((action) => action.type === 'kill')
   if (!kill) return {}
 
@@ -57,7 +57,8 @@ export const resolveNight = ({
   )
   const target = players.find((player) => player.id === kill.targetId && player.isAlive)
 
-  if (!target || protectedIds.has(target.id)) return {}
+  if (!target) return {}
+  if (protectedIds.has(target.id)) return { savedPlayerId: target.id }
 
   return { eliminatedPlayerId: target.id }
 }
@@ -65,12 +66,15 @@ export const resolveNight = ({
 export const resolveVote = ({
   players,
   votes,
+  skippedPlayerIds = [],
 }: {
   players: Player[]
   votes: Record<string, string>
+  skippedPlayerIds?: string[]
 }): { eliminatedPlayerId?: string; winner?: Winner } => {
   const aliveIds = new Set(players.filter((player) => player.isAlive).map((player) => player.id))
   const counts = new Map<string, number>()
+  const skipCount = skippedPlayerIds.filter((playerId) => aliveIds.has(playerId)).length
 
   Object.entries(votes).forEach(([voterId, targetId]) => {
     if (!aliveIds.has(voterId) || !aliveIds.has(targetId)) return
@@ -78,7 +82,7 @@ export const resolveVote = ({
   })
 
   const ranked = [...counts.entries()].sort((a, b) => b[1] - a[1])
-  if (ranked.length === 0 || ranked[0][1] === ranked[1]?.[1]) return {}
+  if (ranked.length === 0 || skipCount >= ranked[0][1] || ranked[0][1] === ranked[1]?.[1]) return {}
 
   const eliminatedPlayerId = ranked[0][0]
   const eliminated = players.find((player) => player.id === eliminatedPlayerId)

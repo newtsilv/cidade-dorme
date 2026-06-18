@@ -2,9 +2,9 @@
 
 import { useState } from 'react'
 import { motion } from 'framer-motion'
+import { Button } from '@/components/ui/Button'
 import { PlayerCard } from './PlayerCard'
 import { GameBackdrop } from '@/components/layout/GameBackdrop'
-import { Button } from '@/components/ui/Button'
 import type { NightActionType, NightTurn, PublicPlayer, RoleId } from '@/features/game/types'
 import { getSocket, normalizeSocketAck } from '@/lib/socket'
 import type { ActionResponse } from '../../../server/src/socket/events'
@@ -30,8 +30,9 @@ const actionDetails: Partial<Record<RoleId, { title: string; helper: string; typ
 export function NightActionPanel({ players, playerId, role, nightTurn }: { players: PublicPlayer[]; playerId?: string; role?: RoleId; nightTurn?: NightTurn }) {
   const [submission, setSubmission] = useState<{ nightTurn?: NightTurn; submitted: boolean }>({ submitted: false })
   const action = role ? actionDetails[role] : undefined
+  const me = players.find((player) => player.id === playerId)
   const canAct = Boolean(nightTurn === 'NIGHT_ACTIONS' && action)
-  const canContinue = nightTurn === 'NIGHT_ACTIONS' && !action
+  const canContinue = Boolean(nightTurn === 'NIGHT_ACTIONS' && me?.isAlive && role && !action)
   const submitted = submission.nightTurn === nightTurn ? submission.submitted : false
   const targets = players.filter((player) => player.isAlive && (role === 'doctor' || player.id !== playerId))
 
@@ -44,7 +45,7 @@ export function NightActionPanel({ players, playerId, role, nightTurn }: { playe
   }
 
   const continueNight = () => {
-    if (submitted) return
+    if (!canContinue || submitted) return
     getSocket().emit('game:nightContinue', (errorOrResponse: unknown, ackResponse?: ActionResponse) => {
       const response = normalizeSocketAck(errorOrResponse, ackResponse)
       if (response?.ok) setSubmission({ nightTurn, submitted: true })
@@ -52,8 +53,8 @@ export function NightActionPanel({ players, playerId, role, nightTurn }: { playe
   }
 
   return (
-    <GameBackdrop className="fixed inset-0 z-40 overflow-hidden px-5 py-8" visibility={canAct ? 'muted' : 'balanced'}>
-      <div className="mx-auto flex h-screen max-w-6xl flex-col justify-center">
+    <GameBackdrop className="fixed inset-0 z-40 overflow-y-auto px-5 py-8" visibility={canAct ? 'muted' : 'balanced'}>
+      <div className="mx-auto flex min-h-[calc(100vh-4rem)] max-w-6xl flex-col justify-center">
         {nightTurn !== 'NIGHT_ACTIONS' ? (
           <motion.div initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} className="text-center">
             <p className="text-sm font-black uppercase tracking-[0.45em] text-[#eac8a6] [text-shadow:2px_2px_0_#171717]">Noite</p>
@@ -68,13 +69,13 @@ export function NightActionPanel({ players, playerId, role, nightTurn }: { playe
               {action?.title ?? 'Voce ouve barulhos suspeitos'}
             </h1>
             <p className="mt-3 font-bold text-[#dacbb6]/80 [text-shadow:2px_2px_0_#171717]">
-              {submitted ? 'Registrado. Aguardando os outros jogadores.' : action?.helper ?? 'Voce ouve barulhos suspeitos pela cidade. Clique para continuar.'}
+              {submitted ? 'Registrado. Aguardando os outros jogadores.' : action?.helper ?? 'Aguarde em silencio enquanto a cidade dorme.'}
             </p>
           </motion.div>
         ) : null}
 
         {canAct && !submitted ? (
-          <div className="grid max-h-[58vh] grid-cols-2 gap-4 overflow-hidden sm:grid-cols-3 md:grid-cols-4">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(9rem,12rem))] justify-center gap-4">
             {targets.map((player) => (
               <div key={player.id}>
                 <PlayerCard player={player} onClick={() => chooseTarget(player.id)} />
@@ -84,10 +85,11 @@ export function NightActionPanel({ players, playerId, role, nightTurn }: { playe
         ) : null}
 
         {canContinue && !submitted ? (
-          <div className="mt-6 flex justify-center">
+          <div className="mt-7 flex justify-center">
             <Button onClick={continueNight}>Continuar</Button>
           </div>
         ) : null}
+
       </div>
     </GameBackdrop>
   )
