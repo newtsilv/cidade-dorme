@@ -9,7 +9,8 @@ import { Input } from '@/components/ui/Input'
 import { useSocketEvents } from '@/features/game/hooks/useSocketEvents'
 import { useGameStore } from '@/features/game/store'
 import { getJoinRoomError, getPlayerNameError } from '@/features/lobby/validation'
-import { getSocket } from '@/lib/socket'
+import { getSocket, normalizeSocketAck } from '@/lib/socket'
+import type { RoomResponse } from '../../server/src/socket/events'
 
 export default function HomePage() {
   useSocketEvents()
@@ -30,7 +31,9 @@ export default function HomePage() {
       return
     }
 
-    socket.emit('room:create', { name, avatar }, (response) => {
+    socket.emit('room:create', { name, avatar }, (errorOrResponse: unknown, ackResponse?: RoomResponse) => {
+      const response = normalizeSocketAck(errorOrResponse, ackResponse)
+      if (!response) return setError('Servidor nao respondeu. Tente novamente em alguns segundos.')
       if (!response.ok) return setError(response.message)
       setPlayerId(response.playerId)
       setRoom(response.room)
@@ -51,7 +54,9 @@ export default function HomePage() {
       return
     }
 
-    socket.emit('room:join', { code, name, avatar }, (response) => {
+    socket.emit('room:join', { code, name, avatar }, (errorOrResponse: unknown, ackResponse?: RoomResponse) => {
+      const response = normalizeSocketAck(errorOrResponse, ackResponse)
+      if (!response) return setError('Servidor nao respondeu. Tente novamente em alguns segundos.')
       if (!response.ok) return setError(response.message)
       setPlayerId(response.playerId)
       setRoom(response.room)
