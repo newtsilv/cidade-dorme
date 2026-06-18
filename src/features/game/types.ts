@@ -9,7 +9,7 @@ export type GamePhase =
 
 export type RoleId = 'citizen' | 'assassin' | 'detective' | 'doctor' | 'liar'
 
-export type NightTurn = 'NIGHT_INTRO' | 'ASSASSIN_TURN' | 'DOCTOR_TURN' | 'DETECTIVE_TURN' | 'NIGHT_END'
+export type NightTurn = 'NIGHT_INTRO' | 'NIGHT_ACTIONS' | 'ASSASSIN_TURN' | 'DOCTOR_TURN' | 'DETECTIVE_TURN' | 'NIGHT_END'
 
 export type Team = 'citizens' | 'assassins' | 'solo'
 
@@ -32,6 +32,7 @@ export type Player = {
   role?: RoleId
   isAlive: boolean
   isHost: boolean
+  isConnected: boolean
   socketId: string
 }
 

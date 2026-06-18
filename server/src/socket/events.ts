@@ -7,13 +7,16 @@ export type PublicRoom = Omit<Room, 'players'> & {
 export type ClientToServerEvents = {
   'room:create': (payload: { name: string; avatar: string }, callback?: (response: RoomResponse) => void) => void
   'room:join': (payload: { code: string; name: string; avatar: string }, callback?: (response: RoomResponse) => void) => void
+  'player:reconnect': (payload: { roomId: string; playerId: string }) => void
   'player:updateAvatar': (payload: { avatar: string }) => void
   'player:leave': () => void
   'game:start': () => void
-  'game:nightAction': (payload: { targetId: string; type: NightActionType }) => void
+  'game:nightAction': (payload: { targetId: string; type: NightActionType }, callback?: (response: ActionResponse) => void) => void
+  'game:nightContinue': (callback?: (response: ActionResponse) => void) => void
   'game:vote': (payload: { targetId: string }) => void
   'game:skip': () => void
   'chat:message': (payload: { text: string }) => void
+  'game:replay': () => void
 }
 
 export type ServerToClientEvents = {
@@ -26,6 +29,7 @@ export type ServerToClientEvents = {
   'game:voteUpdated': (payload: { votedPlayerIds: string[] }) => void
   'game:detectiveResult': (payload: { targetId: string; correct: boolean }) => void
   'game:ended': (payload: { winner: Winner; state: GameState }) => void
+  'game:replayed': (room: PublicRoom) => void
   'chat:messageReceived': (message: ChatMessage) => void
   error: (payload: { message: string }) => void
 }
@@ -34,7 +38,11 @@ export type InterServerEvents = Record<string, never>
 export type SocketData = { playerId?: string; roomId?: string }
 
 export type RoomResponse =
-  | { ok: true; roomId: string; code: string; playerId: string }
+  | { ok: true; roomId: string; code: string; playerId: string; room: PublicRoom }
+  | { ok: false; message: string }
+
+export type ActionResponse =
+  | { ok: true }
   | { ok: false; message: string }
 
 export type ServerPlayer = Player

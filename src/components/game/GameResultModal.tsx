@@ -5,6 +5,7 @@ import { GameBackdrop } from '@/components/layout/GameBackdrop'
 import { Button } from '@/components/ui/Button'
 import { getRole } from '@/features/game/roles'
 import type { GameState } from '@/features/game/types'
+import { getSocket } from '@/lib/socket'
 
 const winnerLabel = {
   citizens: 'Cidadaos venceram',
@@ -28,7 +29,7 @@ export function GameResultModal({ game }: { game: GameState }) {
             </div>
           ))}
         </div>
-        <Button className="mt-6" onClick={() => window.location.assign('/')}>Jogar novamente</Button>
+        <Button className="mt-6" onClick={() => getSocket().emit('game:replay')}>Voltar para sala</Button>
       </motion.div>
     </GameBackdrop>
   )

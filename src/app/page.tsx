@@ -14,7 +14,7 @@ import { getSocket } from '@/lib/socket'
 export default function HomePage() {
   useSocketEvents()
   const router = useRouter()
-  const { name, avatar, setName, setAvatar, setPlayerId, setError, error } = useGameStore()
+  const { name, avatar, setName, setAvatar, setPlayerId, setRoom, setError, error } = useGameStore()
   const [code, setCode] = useState('')
 
   const createRoom = () => {
@@ -27,11 +27,13 @@ export default function HomePage() {
     const socket = getSocket()
     if (!socket.connected) {
       setError('Conectando ao servidor... tente de novo em alguns segundos. Rode npm run dev para subir o backend junto.')
+      return
     }
 
     socket.emit('room:create', { name, avatar }, (response) => {
       if (!response.ok) return setError(response.message)
       setPlayerId(response.playerId)
+      setRoom(response.room)
       router.push(`/room/${response.roomId}`)
     })
   }
@@ -43,9 +45,16 @@ export default function HomePage() {
       return
     }
 
-    getSocket().emit('room:join', { code, name, avatar }, (response) => {
+    const socket = getSocket()
+    if (!socket.connected) {
+      setError('Conectando ao servidor... tente de novo em alguns segundos. Rode npm run dev para subir o backend junto.')
+      return
+    }
+
+    socket.emit('room:join', { code, name, avatar }, (response) => {
       if (!response.ok) return setError(response.message)
       setPlayerId(response.playerId)
+      setRoom(response.room)
       router.push(`/room/${response.roomId}`)
     })
   }

@@ -1,11 +1,8 @@
 import type { Server } from 'socket.io'
 import {
-  getFirstNightTurn,
-  getNextNightTurn,
   nextPhase,
   NIGHT_TURN_DURATIONS,
   PHASE_DURATIONS,
-  roleForNightTurn,
 } from '../../../src/features/game/game-machine'
 import {
   assignRoles,
@@ -27,7 +24,9 @@ type InternalGame = {
   timer: number
   votes: Record<string, string>
   skips: Set<string>
+  nightReady: Set<string>
   nightActions: NightAction[]
+  doctorSelfProtections: Record<string, number>
   winner?: Winner
   nightTurn?: NightTurn
   lastNightEliminatedPlayerId?: string
@@ -62,13 +61,13 @@ const clearTimer = (game: InternalGame) => {
 const durationFor = (phase: GamePhase): number =>
   phase === 'LOBBY' || phase === 'GAME_OVER' ? 0 : PHASE_DURATIONS[phase]
 
-const actionTypeForTurn = (turn?: NightTurn): NightActionType | undefined => {
-  switch (turn) {
-    case 'ASSASSIN_TURN':
+const actionTypeForRole = (role?: Player['role']): NightActionType | undefined => {
+  switch (role) {
+    case 'assassin':
       return 'kill'
-    case 'DOCTOR_TURN':
+    case 'doctor':
       return 'protect'
-    case 'DETECTIVE_TURN':
+    case 'detective':
       return 'guess-assassin'
     default:
       return undefined
@@ -99,7 +98,9 @@ export const gameService = {
       timer: PHASE_DURATIONS.REVEAL_ROLES,
       votes: {},
       skips: new Set(),
+      nightReady: new Set(),
       nightActions: [],
+      doctorSelfProtections: {},
     }
     games.set(roomId, game)
 
@@ -118,48 +119,49 @@ export const gameService = {
     const game = games.get(roomId)
     const actor = players.find((player) => player.id === actorId)
     const target = players.find((player) => player.id === targetId)
-    if (!game || game.phase !== 'NIGHT') throw new Error('Acao noturna indisponivel agora')
+    if (!game || game.phase !== 'NIGHT' || game.nightTurn !== 'NIGHT_ACTIONS') throw new Error('Acao noturna indisponivel agora')
+    if (game.nightReady.has(actorId)) throw new Error('Acao noturna ja registrada')
     if (!actor?.isAlive || !target?.isAlive) throw new Error('Jogador invalido para acao')
-    const activeRole = game.nightTurn ? roleForNightTurn(game.nightTurn) : undefined
-    const activeActionType = actionTypeForTurn(game.nightTurn)
-    if (!activeRole || !activeActionType) throw new Error('Aguarde o cargo ativo acordar')
-    if (actor.role !== activeRole || type !== activeActionType) throw new Error('Nao e o turno do seu cargo')
+    const actorActionType = actionTypeForRole(actor.role)
+    if (!actorActionType || type !== actorActionType) throw new Error('Seu cargo nao tem essa acao')
     if (type === 'kill' && actor.role !== 'assassin') throw new Error('Apenas assassino pode eliminar')
     if (type === 'protect' && actor.role !== 'doctor') throw new Error('Apenas medico pode proteger')
     if (type === 'guess-assassin' && actor.role !== 'detective') throw new Error('Apenas detetive pode palpitar')
+    if (type !== 'protect' && actor.id === target.id) throw new Error('Escolha outro jogador')
+    if (type === 'protect' && actor.id === target.id) {
+      const used = game.doctorSelfProtections[actor.id] ?? 0
+      if (used >= 3) throw new Error('Voce ja usou todas as autoprotecoes')
+      game.doctorSelfProtections[actor.id] = used + 1
+    }
 
     game.nightActions = game.nightActions.filter((action) => action.actorId !== actorId)
     game.nightActions.push({ actorId, targetId, type })
+    game.nightReady.add(actorId)
 
     if (type === 'guess-assassin') {
       io.to(actor.socketId).emit('game:detectiveResult', { targetId, ...resolveDetectiveGuess({ target }) })
     }
-    this.advanceNightTurn({ io, players, roomId })
+    this.finishNightIfReady({ io, players, roomId })
   },
 
-  advanceNightTurn({ io, players, roomId }: { io: Io; players: Player[]; roomId: string }) {
+  continueNight({ io, players, roomId, playerId }: { io: Io; players: Player[]; roomId: string; playerId: string }) {
+    const game = games.get(roomId)
+    const player = players.find((candidate) => candidate.id === playerId)
+    if (!game || game.phase !== 'NIGHT' || game.nightTurn !== 'NIGHT_ACTIONS') throw new Error('Aguarde a noite comecar')
+    if (!player?.isAlive) throw new Error('Jogador morto nao participa da noite')
+    if (actionTypeForRole(player.role)) throw new Error('Seu cargo precisa escolher uma acao')
+
+    game.nightReady.add(playerId)
+    this.finishNightIfReady({ io, players, roomId })
+  },
+
+  finishNightIfReady({ io, players, roomId }: { io: Io; players: Player[]; roomId: string }) {
     const game = games.get(roomId)
     if (!game || game.phase !== 'NIGHT') return
-    clearTimer(game)
+    const aliveIds = players.filter((player) => player.isAlive).map((player) => player.id)
+    if (aliveIds.some((playerId) => !game.nightReady.has(playerId))) return
 
-    if (game.nightTurn === 'NIGHT_INTRO') {
-      game.nightTurn = getFirstNightTurn(players)
-    } else if (game.nightTurn === 'NIGHT_END') {
-      this.advance({ io, players, roomId })
-      return
-    } else if (game.nightTurn) {
-      game.nightTurn = getNextNightTurn(game.nightTurn, players)
-    } else {
-      game.nightTurn = getFirstNightTurn(players)
-    }
-
-    if (game.nightTurn === 'NIGHT_END') {
-      game.timer = NIGHT_TURN_DURATIONS.NIGHT_END
-    } else {
-      game.timer = NIGHT_TURN_DURATIONS[game.nightTurn]
-    }
-    io.to(roomId).emit('game:phaseChanged', buildState(roomId, players))
-    this.runTimer({ io, players, roomId })
+    this.advance({ io, players, roomId })
   },
 
   vote({ io, players, roomId, voterId, targetId }: { io: Io; players: Player[]; roomId: string; voterId: string; targetId: string }) {
@@ -202,8 +204,10 @@ export const gameService = {
     const phaseBeforeAdvance = game.phase
 
     if (game.phase === 'NIGHT') {
-      if (game.nightTurn && game.nightTurn !== 'NIGHT_END') {
-        this.advanceNightTurn({ io, players, roomId })
+      if (game.nightTurn === 'NIGHT_INTRO') {
+        game.nightTurn = 'NIGHT_ACTIONS'
+        game.timer = 0
+        io.to(roomId).emit('game:phaseChanged', buildState(roomId, players))
         return
       }
       const night = resolveNight({ players, actions: game.nightActions })
@@ -214,6 +218,7 @@ export const gameService = {
         io.to(roomId).emit('game:playerEliminated', { playerId: night.eliminatedPlayerId, reason: 'night' })
       }
       game.nightActions = []
+      game.nightReady.clear()
       game.nightTurn = undefined
     }
 
@@ -244,7 +249,7 @@ export const gameService = {
     game.skips.clear()
     game.timer = game.phase === 'NIGHT' && game.nightTurn ? NIGHT_TURN_DURATIONS[game.nightTurn] : durationFor(game.phase)
     io.to(roomId).emit('game:phaseChanged', buildState(roomId, players))
-    this.runTimer({ io, players, roomId })
+    if (game.timer > 0) this.runTimer({ io, players, roomId })
   },
 
   reset(roomId: string) {

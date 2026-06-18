@@ -20,6 +20,7 @@ export const roomService = {
       avatar,
       isAlive: true,
       isHost: true,
+      isConnected: true,
       socketId,
     }
     const room: Room = {
@@ -46,6 +47,7 @@ export const roomService = {
       avatar,
       isAlive: true,
       isHost: false,
+      isConnected: true,
       socketId,
     }
     room.players.push(player)
@@ -69,6 +71,25 @@ export const roomService = {
     return room
   },
 
+  disconnect(playerId?: string) {
+    const room = this.getRoomByPlayer(playerId)
+    const player = room?.players.find((candidate) => candidate.id === playerId)
+    if (!room || !player) return undefined
+
+    player.isConnected = false
+    return room
+  },
+
+  reconnect({ roomId, playerId, socketId }: { roomId: string; playerId: string; socketId: string }) {
+    const room = this.getRoom(roomId)
+    const player = room?.players.find((candidate) => candidate.id === playerId)
+    if (!room || !player) return undefined
+
+    player.socketId = socketId
+    player.isConnected = true
+    return { room, player }
+  },
+
   leave(playerId?: string) {
     const room = this.getRoomByPlayer(playerId)
     if (!room || !playerId) return undefined
@@ -87,5 +108,25 @@ export const roomService = {
     return room
   },
 
+  resetForReplay(roomId: string) {
+    const room = this.getRoom(roomId)
+    if (!room) return undefined
+
+    room.status = 'lobby'
+    room.players = room.players.map((player, index) => ({
+      ...player,
+      role: undefined,
+      isAlive: true,
+      isHost: player.id === room.hostId || (index === 0 && !room.players.some((candidate) => candidate.id === room.hostId)),
+    }))
+    if (!room.players.some((player) => player.id === room.hostId)) room.hostId = room.players[0]?.id ?? room.hostId
+
+    return room
+  },
+
   publicRoom: toPublicRoom,
+
+  clear() {
+    rooms.clear()
+  },
 }
