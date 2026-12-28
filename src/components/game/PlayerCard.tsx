@@ -37,7 +37,7 @@ export function PlayerCard({ player, selected, disabled, voted, disableHover, on
         aria-label={avatar.label}
       >
         <div className="flex items-center justify-between text-[10px] font-black uppercase tracking-[0.25em] text-[#eac8a6] [text-shadow:1px_1px_0_#171717]">
-          <span>{player.isHost ? 'Host' : 'Carta'}</span>
+          <span>{player.isHost ? 'Host' : player.isBot ? 'Bot' : 'Carta'}</span>
           <span>{voted ? 'Votou' : player.isAlive ? 'Vivo' : 'Morto'}</span>
         </div>
         <div>

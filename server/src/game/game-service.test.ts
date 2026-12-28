@@ -127,6 +127,25 @@ describe('gameService simultaneous night', () => {
     expect(gameService.state('room-1', table).phase).toBe('DAY_DISCUSSION')
   })
 
+  test('bots play whole games alone, and humans alone decide to skip', () => {
+    for (let run = 0; run < 30; run += 1) {
+      const table = Array.from({ length: 7 }, (_, index) => ({ ...players()[3], id: `bot-${index}`, isBot: true }))
+      const { io } = createIo()
+      gameService.start({ io: io as never, roomId: 'room-1', players: table })
+      vi.advanceTimersByTime(15 * 60_000)
+      expect(gameService.state('room-1', table).phase).toBe('GAME_OVER')
+      gameService.reset('room-1')
+    }
+
+    const { table, ctx } = startNight()
+    table.slice(1).forEach((player) => { player.isBot = true })
+    vi.advanceTimersByTime(45_000)
+    const human = table[0]
+    expect(gameService.state('room-1', table).phase).toBe('DAY_DISCUSSION')
+    gameService.skip({ ...ctx, playerId: human.id })
+    expect(gameService.state('room-1', table).phase).toBe('RESOLUTION')
+  })
+
   test('citizens win when the assassin leaves, and roles are revealed', () => {
     const { table, ctx } = startNight()
     table.splice(0, 1)

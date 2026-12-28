@@ -13,6 +13,8 @@ import {
   sanitizePlayers,
 } from '../../../src/features/game/rules'
 import type { GamePhase, GameState, NightAction, NightActionType, NightTurn, Player, Winner } from '../../../src/features/game/types'
+import { createMessage } from '../chat/chat-service'
+import { botDelay, pickBotLine, pickBotTarget } from './bots'
 import type { ClientToServerEvents, InterServerEvents, ServerToClientEvents, SocketData } from '../socket/events'
 
 type Io = Server<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>
@@ -55,6 +57,12 @@ const buildState = (roomId: string, players: Player[], revealRoles = false): Gam
 const clearTimer = (game: InternalGame) => {
   if (game.interval) clearInterval(game.interval)
   game.interval = undefined
+}
+
+/** Pular depende so das pessoas: os bots sempre concordam. */
+const everyoneSkipped = (game: InternalGame, players: Player[]): boolean => {
+  const humans = players.filter((player) => player.isAlive && !player.isBot)
+  return humans.length > 0 && humans.every((player) => game.skips.has(player.id))
 }
 
 const durationFor = (phase: GamePhase): number =>
@@ -203,7 +211,7 @@ export const gameService = {
     if (!game || game.phase !== 'DAY_DISCUSSION') throw new Error('Só é possível pular durante discussão')
     if (!player?.isAlive) throw new Error('Jogador morto não pode pular')
     game.skips.add(playerId)
-    if (game.skips.size >= players.filter((candidate) => candidate.isAlive).length) this.advance({ io, players, roomId })
+    if (everyoneSkipped(game, players)) this.advance({ io, players, roomId })
   },
 
   runTimer({ io, players, roomId }: { io: Io; players: Player[]; roomId: string }) {
@@ -229,6 +237,7 @@ export const gameService = {
         game.timer = NIGHT_TURN_DURATIONS.NIGHT_ACTIONS
         io.to(roomId).emit('game:phaseChanged', buildState(roomId, players))
         this.runTimer({ io, players, roomId })
+        this.runBots({ io, players, roomId })
         return
       }
       const night = resolveNight({ players, actions: game.nightActions })
@@ -268,6 +277,49 @@ export const gameService = {
     game.timer = game.phase === 'NIGHT' && game.nightTurn ? NIGHT_TURN_DURATIONS[game.nightTurn] : durationFor(game.phase)
     io.to(roomId).emit('game:phaseChanged', buildState(roomId, players))
     if (game.timer > 0) this.runTimer({ io, players, roomId })
+    if (game.phase === 'DAY_DISCUSSION') this.runBots({ io, players, roomId })
+  },
+
+  /** Agenda as jogadas dos bots na fase atual; cada uma so vale se a fase ainda for a mesma. */
+  runBots({ io, players, roomId }: { io: Io; players: Player[]; roomId: string }) {
+    const game = games.get(roomId)
+    if (!game) return
+    const { phase, round } = game
+
+    const later = (delay: number, bot: Player, play: () => void) => {
+      setTimeout(() => {
+        const samePhase = games.get(roomId) === game && game.phase === phase && game.round === round
+        if (!samePhase || !bot.isAlive || !players.includes(bot)) return
+        try {
+          play()
+        } catch (error) {
+          // Fora de um evento de socket, um erro aqui derrubaria o processo.
+          console.error('Jogada de bot falhou', error)
+        }
+      }, delay)
+    }
+
+    players.filter((player) => player.isBot && player.isAlive).forEach((bot) => {
+      if (phase === 'NIGHT') {
+        later(botDelay(2, 6), bot, () => {
+          const type = actionTypeForRole(bot.role)
+          const target = pickBotTarget(players, bot)
+          if (type && target) this.addNightAction({ io, players, roomId, actorId: bot.id, targetId: target.id, type })
+          else if (!type) this.continueNight({ io, players, roomId, playerId: bot.id })
+        })
+        return
+      }
+
+      if (Math.random() < 0.6) {
+        later(botDelay(3, 15), bot, () => {
+          io.to(roomId).emit('chat:messageReceived', createMessage({ roomId, player: bot, text: pickBotLine() }))
+        })
+      }
+      later(botDelay(15, 35), bot, () => {
+        const target = pickBotTarget(players, bot)
+        if (target) this.vote({ io, players, roomId, voterId: bot.id, targetId: target.id })
+      })
+    })
   },
 
   /** Chamar depois que o jogador ja saiu de `players`. */
@@ -294,7 +346,7 @@ export const gameService = {
     if (game.phase === 'NIGHT' && game.nightTurn === 'NIGHT_ACTIONS') this.finishNightIfReady({ io, players, roomId })
     if (game.phase === 'DAY_DISCUSSION') {
       const aliveCount = players.filter((player) => player.isAlive).length
-      if (Object.keys(game.votes).length >= aliveCount || game.skips.size >= aliveCount) this.advance({ io, players, roomId })
+      if (Object.keys(game.votes).length >= aliveCount || everyoneSkipped(game, players)) this.advance({ io, players, roomId })
     }
   },
 

@@ -3,10 +3,12 @@
 import { useRouter } from 'next/navigation'
 import { PlayerList } from '@/components/game/PlayerList'
 import { GameBackdrop } from '@/components/layout/GameBackdrop'
+import { BotSelector } from '@/components/lobby/BotSelector'
 import { RoomCodeBox } from '@/components/lobby/RoomCodeBox'
 import { Button } from '@/components/ui/Button'
 import { useSocketEvents } from '@/features/game/hooks/useSocketEvents'
 import { useGameStore } from '@/features/game/store'
+import { MAX_PLAYERS } from '@/features/game/types'
 import { getSocket } from '@/lib/socket'
 
 export function LobbyClient() {
@@ -16,6 +18,9 @@ export function LobbyClient() {
   const me = room?.players.find((player) => player.id === playerId)
 
   if (!room) return <GameBackdrop className="grid place-items-center p-5" visibility="strong">Voltando para a sala...</GameBackdrop>
+
+  const botCount = room.players.filter((player) => player.isBot).length
+  const humanCount = room.players.length - botCount
 
   const leave = () => {
     getSocket().emit('player:leave')
@@ -42,6 +47,7 @@ export function LobbyClient() {
       <div className="grid gap-6 lg:grid-cols-[280px_1fr]">
         <aside className="space-y-4">
           <RoomCodeBox code={room.code} />
+          {me?.isHost ? <BotSelector botCount={botCount} maxBots={MAX_PLAYERS - humanCount} /> : null}
           <p className="bg-[#dacbb6]/95 p-4 text-sm font-bold text-[#171717] shadow-[6px_7px_0_rgba(23,23,23,0.45)] [clip-path:polygon(2%_0,98%_3%,100%_100%,0_96%)]">
             {room.players.length < 4 ? `Faltam ${4 - room.players.length} jogador(es) para iniciar.` : 'Minimo atingido. O host pode iniciar.'}
           </p>

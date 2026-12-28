@@ -151,6 +151,14 @@ export const registerSocketHandlers = (io: Io) => {
       ack({ ok: true })
     })
 
+    handle('room:setBots', (payload, ack) => {
+      const { room, player } = currentSession()
+      if (room.hostId !== player.id) throw new Error('Apenas o host pode mudar os bots')
+      roomService.setBots(room, Number(payload.count))
+      emitRoom(io, room.id)
+      ack({ ok: true })
+    })
+
     handle('game:start', (_payload, ack) => {
       const { room, player } = currentSession()
       if (room.hostId !== player.id) throw new Error('Apenas o host pode iniciar')

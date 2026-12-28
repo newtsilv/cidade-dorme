@@ -33,6 +33,7 @@ export type Player = {
   isAlive: boolean
   isHost: boolean
   isConnected: boolean
+  isBot?: boolean
   socketId: string
   /** Segredo de reconexao. Nunca enviar para outros jogadores. */
   token: string
@@ -41,6 +42,8 @@ export type Player = {
 export type PublicPlayer = Omit<Player, 'role' | 'socketId' | 'token'> & {
   role?: RoleId
 }
+
+export const MAX_PLAYERS = 20
 
 export type RoomStatus = 'lobby' | 'playing' | 'finished'
 

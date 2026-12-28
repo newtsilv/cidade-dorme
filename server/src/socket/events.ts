@@ -10,6 +10,7 @@ export type ClientToServerEvents = {
   'player:reconnect': (payload: { roomId: string; playerId: string; token: string }, callback?: (response: ReconnectResponse) => void) => void
   'player:updateAvatar': (payload: { avatar: string }) => void
   'player:leave': () => void
+  'room:setBots': (payload: { count: number }, callback?: (response: ActionResponse) => void) => void
   'game:start': () => void
   'game:nightAction': (payload: { targetId: string; type: NightActionType }, callback?: (response: ActionResponse) => void) => void
   'game:nightContinue': (callback?: (response: ActionResponse) => void) => void
