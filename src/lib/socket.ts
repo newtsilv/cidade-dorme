@@ -5,7 +5,10 @@ import type { ClientToServerEvents, ServerToClientEvents } from '../../server/sr
 
 let socket: Socket<ServerToClientEvents, ClientToServerEvents> | undefined
 
-export const getSocketUrl = (): string => process.env.NEXT_PUBLIC_SOCKET_URL ?? 'http://localhost:4000'
+/** Tolera espacos, barra ou ponto colados sem querer no fim do endereco. */
+export const cleanSocketUrl = (url: string): string => url.trim().replace(/[./\s]+$/, '')
+
+export const getSocketUrl = (): string => cleanSocketUrl(process.env.NEXT_PUBLIC_SOCKET_URL ?? 'http://localhost:4000')
 
 export const normalizeSocketAck = <T>(errorOrResponse: unknown, response?: T): T | undefined => {
   if (response !== undefined) return response
