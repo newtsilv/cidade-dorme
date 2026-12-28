@@ -18,7 +18,7 @@ import { getSocket } from '@/lib/socket'
 
 export function GameClient() {
   useSocketEvents()
-  const { game, ownRole, playerId, messages, detectiveResult, error } = useGameStore()
+  const { game, ownRole, playerId, allyIds, messages, detectiveResult, error } = useGameStore()
   const [selectedVoteTargetId, setSelectedVoteTargetId] = useState<string>()
 
   if (!game) {
@@ -26,7 +26,7 @@ export function GameClient() {
   }
 
   const me = game.players.find((player) => player.id === playerId)
-  const votedIds = Object.keys(game.votes)
+  const votedIds = game.votedPlayerIds
   const canVote = Boolean(game.phase === 'DAY_DISCUSSION' && me?.isAlive && playerId && !votedIds.includes(playerId))
   const selectedVoteTarget = game.players.find((player) => player.id === selectedVoteTargetId)
   const playerDiedTonight = Boolean(playerId && game.lastNightEliminatedPlayerId === playerId)
@@ -42,7 +42,7 @@ export function GameClient() {
 
   return (
     <GameBackdrop className="px-5 py-6" contentClassName="mx-auto max-w-7xl pt-28 md:pt-24" visibility="muted">
-      {game.phase === 'NIGHT' ? <NightActionPanel players={game.players} playerId={playerId} role={ownRole} nightTurn={game.nightTurn} /> : null}
+      {game.phase === 'NIGHT' ? <NightActionPanel players={game.players} playerId={playerId} role={ownRole} nightTurn={game.nightTurn} allyIds={allyIds} timer={game.timer} error={error} /> : null}
       <VoteResolutionOverlay game={game} />
       <GameResultModal game={game} />
 
@@ -54,7 +54,7 @@ export function GameClient() {
       ) : null}
 
       {game.phase === 'REVEAL_ROLES' ? (
-        <div className="py-10"><RoleRevealCard role={ownRole} /></div>
+        <div className="py-10"><RoleRevealCard role={ownRole} allyNames={game.players.filter((player) => allyIds.includes(player.id)).map((player) => player.name)} /></div>
       ) : null}
 
       {game.phase === 'DAY_DISCUSSION' ? (

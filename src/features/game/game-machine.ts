@@ -32,7 +32,7 @@ export const roleCanActAtNight = (role?: RoleId): boolean =>
 
 export const NIGHT_TURN_DURATIONS: Record<NightTurn, number> = {
   NIGHT_INTRO: 4,
-  NIGHT_ACTIONS: 0,
+  NIGHT_ACTIONS: PHASE_DURATIONS.NIGHT,
   ASSASSIN_TURN: 20,
   DOCTOR_TURN: 20,
   DETECTIVE_TURN: 20,

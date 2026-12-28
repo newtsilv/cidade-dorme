@@ -45,17 +45,26 @@ export const resolveDetectiveGuess = ({ target }: { target?: Player }): { correc
 export const resolveNight = ({
   players,
   actions,
+  random = Math.random,
 }: {
   players: Player[]
   actions: NightAction[]
+  random?: RandomSource
 }): { eliminatedPlayerId?: string } => {
-  const kill = actions.find((action) => action.type === 'kill')
-  if (!kill) return {}
+  // Com mais de um assassino morre o alvo mais escolhido; empate e decidido por sorteio.
+  const killCounts = new Map<string, number>()
+  actions
+    .filter((action) => action.type === 'kill')
+    .forEach((action) => killCounts.set(action.targetId, (killCounts.get(action.targetId) ?? 0) + 1))
+  if (killCounts.size === 0) return {}
+  const highest = Math.max(...killCounts.values())
+  const candidates = [...killCounts.keys()].filter((targetId) => killCounts.get(targetId) === highest)
+  const killTargetId = candidates[Math.floor(random() * candidates.length)]
 
   const protectedIds = new Set(
     actions.filter((action) => action.type === 'protect').map((action) => action.targetId),
   )
-  const target = players.find((player) => player.id === kill.targetId && player.isAlive)
+  const target = players.find((player) => player.id === killTargetId && player.isAlive)
 
   if (!target || protectedIds.has(target.id)) return {}
 

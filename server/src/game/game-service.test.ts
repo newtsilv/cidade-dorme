@@ -3,10 +3,10 @@ import { gameService } from './game-service'
 import type { Player } from '../../../src/features/game/types'
 
 const players = (): Player[] => [
-  { id: 'assassin', name: 'Assassino', avatar: 'a', role: 'assassin', isAlive: true, isHost: true, isConnected: true, socketId: 'socket-assassin' },
-  { id: 'doctor', name: 'Medico', avatar: 'd', role: 'doctor', isAlive: true, isHost: false, isConnected: true, socketId: 'socket-doctor' },
-  { id: 'detective', name: 'Detetive', avatar: 'de', role: 'detective', isAlive: true, isHost: false, isConnected: true, socketId: 'socket-detective' },
-  { id: 'citizen', name: 'Cidadao', avatar: 'c', role: 'citizen', isAlive: true, isHost: false, isConnected: true, socketId: 'socket-citizen' },
+  { id: 'assassin', name: 'Assassino', avatar: 'a', role: 'assassin', isAlive: true, isHost: true, isConnected: true, socketId: 'socket-assassin', token: 't-a' },
+  { id: 'doctor', name: 'Medico', avatar: 'd', role: 'doctor', isAlive: true, isHost: false, isConnected: true, socketId: 'socket-doctor', token: 't-d' },
+  { id: 'detective', name: 'Detetive', avatar: 'de', role: 'detective', isAlive: true, isHost: false, isConnected: true, socketId: 'socket-detective', token: 't-de' },
+  { id: 'citizen', name: 'Cidadao', avatar: 'c', role: 'citizen', isAlive: true, isHost: false, isConnected: true, socketId: 'socket-citizen', token: 't-c' },
 ]
 
 const createIo = () => {
@@ -52,7 +52,7 @@ describe('gameService simultaneous night', () => {
     gameService.advance({ io: io as never, roomId: 'room-1', players: table })
 
     expect(gameService.state('room-1', table).nightTurn).toBe('NIGHT_ACTIONS')
-    expect(gameService.state('room-1', table).timer).toBe(0)
+    expect(gameService.state('room-1', table).timer).toBe(45)
   })
 
   test('night ends only after every living player has acted or continued', () => {
@@ -98,5 +98,52 @@ describe('gameService simultaneous night', () => {
     expect(() =>
       gameService.addNightAction({ io: io as never, roomId: 'room-1', players: table, actorId: 'doctor', targetId: 'doctor', type: 'protect' }),
     ).toThrow('Voce ja usou todas as autoprotecoes')
+  })
+
+  const startNight = () => {
+    const table = players()
+    const { io, emits } = createIo()
+    const ctx = { io: io as never, roomId: 'room-1', players: table }
+    gameService.start(ctx)
+    forceRoles(table)
+    gameService.advance(ctx)
+    gameService.advance(ctx)
+    return { table, ctx, emits }
+  }
+
+  test('night ends on its own when someone never acts', () => {
+    const { table } = startNight()
+    vi.advanceTimersByTime(45_000)
+    expect(gameService.state('room-1', table).phase).toBe('DAY_DISCUSSION')
+  })
+
+  test('night ends when the only pending player leaves', () => {
+    const { table, ctx } = startNight()
+    gameService.addNightAction({ ...ctx, actorId: 'assassin', targetId: 'doctor', type: 'kill' })
+    gameService.addNightAction({ ...ctx, actorId: 'doctor', targetId: 'doctor', type: 'protect' })
+    gameService.addNightAction({ ...ctx, actorId: 'detective', targetId: 'assassin', type: 'guess-assassin' })
+    table.splice(3, 1)
+    gameService.playerLeft({ ...ctx, playerId: 'citizen' })
+    expect(gameService.state('room-1', table).phase).toBe('DAY_DISCUSSION')
+  })
+
+  test('citizens win when the assassin leaves, and roles are revealed', () => {
+    const { table, ctx } = startNight()
+    table.splice(0, 1)
+    gameService.playerLeft({ ...ctx, playerId: 'assassin' })
+    const state = gameService.state('room-1', table)
+    expect(state).toMatchObject({ phase: 'GAME_OVER', winner: 'citizens' })
+    expect(state.players[0].role).toBe('doctor')
+  })
+
+  test('public state never exposes night actions or vote targets', () => {
+    const { table, ctx } = startNight()
+    gameService.addNightAction({ ...ctx, actorId: 'assassin', targetId: 'citizen', type: 'kill' })
+    expect(JSON.stringify(gameService.state('room-1', table))).not.toContain('kill')
+    vi.advanceTimersByTime(45_000)
+    gameService.vote({ ...ctx, voterId: 'doctor', targetId: 'assassin' })
+    const state = gameService.state('room-1', table)
+    expect(state.votedPlayerIds).toEqual(['doctor'])
+    expect(state).not.toHaveProperty('votes')
   })
 })

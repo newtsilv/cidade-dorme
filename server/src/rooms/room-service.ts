@@ -22,6 +22,7 @@ export const roomService = {
       isHost: true,
       isConnected: true,
       socketId,
+      token: createId(),
     }
     const room: Room = {
       id: roomId,
@@ -49,6 +50,7 @@ export const roomService = {
       isHost: false,
       isConnected: true,
       socketId,
+      token: createId(),
     }
     room.players.push(player)
     return { room, player }
@@ -71,30 +73,34 @@ export const roomService = {
     return room
   },
 
-  disconnect(playerId?: string) {
+  disconnect(playerId?: string, socketId?: string) {
     const room = this.getRoomByPlayer(playerId)
     const player = room?.players.find((candidate) => candidate.id === playerId)
     if (!room || !player) return undefined
+    // O jogador ja voltou por outra conexao: a queda da antiga nao conta.
+    if (socketId && player.socketId !== socketId) return undefined
 
     player.isConnected = false
     return room
   },
 
-  reconnect({ roomId, playerId, socketId }: { roomId: string; playerId: string; socketId: string }) {
+  reconnect({ roomId, playerId, token, socketId }: { roomId: string; playerId: string; token: string; socketId: string }) {
     const room = this.getRoom(roomId)
     const player = room?.players.find((candidate) => candidate.id === playerId)
-    if (!room || !player) return undefined
+    if (!room || !player || player.token !== token) return undefined
 
+    const previousSocketId = player.socketId
     player.socketId = socketId
     player.isConnected = true
-    return { room, player }
+    return { room, player, previousSocketId }
   },
 
   leave(playerId?: string) {
     const room = this.getRoomByPlayer(playerId)
     if (!room || !playerId) return undefined
 
-    room.players = room.players.filter((player) => player.id !== playerId)
+    // Altera a lista no lugar: os timers da partida guardam referencia a este array.
+    room.players.splice(room.players.findIndex((player) => player.id === playerId), 1)
     if (room.players.length === 0) {
       rooms.delete(room.id)
       return undefined
@@ -102,7 +108,9 @@ export const roomService = {
 
     if (room.hostId === playerId) {
       room.hostId = room.players[0].id
-      room.players = room.players.map((player, index) => ({ ...player, isHost: index === 0 }))
+      room.players.forEach((player, index) => {
+        player.isHost = index === 0
+      })
     }
 
     return room
@@ -113,13 +121,13 @@ export const roomService = {
     if (!room) return undefined
 
     room.status = 'lobby'
-    room.players = room.players.map((player, index) => ({
-      ...player,
-      role: undefined,
-      isAlive: true,
-      isHost: player.id === room.hostId || (index === 0 && !room.players.some((candidate) => candidate.id === room.hostId)),
-    }))
-    if (!room.players.some((player) => player.id === room.hostId)) room.hostId = room.players[0]?.id ?? room.hostId
+    const hostStillHere = room.players.some((player) => player.id === room.hostId)
+    room.players.forEach((player, index) => {
+      player.role = undefined
+      player.isAlive = true
+      player.isHost = hostStillHere ? player.id === room.hostId : index === 0
+    })
+    if (!hostStillHere) room.hostId = room.players[0]?.id ?? room.hostId
 
     return room
   },

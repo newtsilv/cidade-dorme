@@ -1,6 +1,5 @@
 'use client'
 
-import { useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { PlayerList } from '@/components/game/PlayerList'
 import { GameBackdrop } from '@/components/layout/GameBackdrop'
@@ -16,11 +15,7 @@ export function LobbyClient() {
   const { room, playerId, error, resetSession } = useGameStore()
   const me = room?.players.find((player) => player.id === playerId)
 
-  useEffect(() => {
-    if (!room) router.push('/')
-  }, [room, router])
-
-  if (!room) return null
+  if (!room) return <GameBackdrop className="grid place-items-center p-5" visibility="strong">Voltando para a sala...</GameBackdrop>
 
   const leave = () => {
     getSocket().emit('player:leave')

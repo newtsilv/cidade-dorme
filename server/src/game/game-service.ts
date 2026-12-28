@@ -41,11 +41,10 @@ const buildState = (roomId: string, players: Player[], revealRoles = false): Gam
   return {
     roomId,
     phase: game?.phase ?? 'LOBBY',
-    players: sanitizePlayers(players, revealRoles),
+    players: sanitizePlayers(players, revealRoles || game?.phase === 'GAME_OVER'),
     round: game?.round ?? 0,
     timer: game?.timer ?? 0,
-    votes: game?.votes ?? {},
-    nightActions: game?.nightActions ?? [],
+    votedPlayerIds: Object.keys(game?.votes ?? {}),
     winner: game?.winner,
     nightTurn: game?.nightTurn,
     lastNightEliminatedPlayerId: game?.lastNightEliminatedPlayerId,
@@ -86,6 +85,17 @@ const resolveDiscussionVotes = ({ io, players, roomId, game }: { io: Io; players
   game.votes = {}
 }
 
+const endGame = ({ io, players, roomId, game }: { io: Io; players: Player[]; roomId: string; game: InternalGame }) => {
+  if (!game.winner) return
+  clearTimer(game)
+  game.phase = 'GAME_OVER'
+  game.nightTurn = undefined
+  game.timer = 0
+  const state = buildState(roomId, players, true)
+  io.to(roomId).emit('game:phaseChanged', state)
+  io.to(roomId).emit('game:ended', { winner: game.winner, state })
+}
+
 export const gameService = {
   start({ io, roomId, players }: { io: Io; roomId: string; players: Player[] }) {
     const assignedPlayers = assignRoles(players)
@@ -105,10 +115,19 @@ export const gameService = {
     games.set(roomId, game)
 
     players.forEach((player) => {
-      if (player.role) io.to(player.socketId).emit('game:roleAssigned', { role: player.role })
+      if (player.role) io.to(player.socketId).emit('game:roleAssigned', { role: player.role, allyIds: this.allyIds(players, player) })
     })
     io.to(roomId).emit('game:started', buildState(roomId, players))
     this.runTimer({ io, players, roomId })
+  },
+
+  allyIds(players: Player[], player: Player): string[] {
+    if (player.role !== 'assassin') return []
+    return players.filter((candidate) => candidate.role === 'assassin' && candidate.id !== player.id).map((candidate) => candidate.id)
+  },
+
+  hasSubmittedNight(roomId: string, playerId: string): boolean {
+    return games.get(roomId)?.nightReady.has(playerId) ?? false
   },
 
   state(roomId: string, players: Player[], revealRoles = false) {
@@ -128,6 +147,7 @@ export const gameService = {
     if (type === 'protect' && actor.role !== 'doctor') throw new Error('Apenas medico pode proteger')
     if (type === 'guess-assassin' && actor.role !== 'detective') throw new Error('Apenas detetive pode palpitar')
     if (type !== 'protect' && actor.id === target.id) throw new Error('Escolha outro jogador')
+    if (type === 'kill' && target.role === 'assassin') throw new Error('Voce nao pode atacar outro assassino')
     if (type === 'protect' && actor.id === target.id) {
       const used = game.doctorSelfProtections[actor.id] ?? 0
       if (used >= 3) throw new Error('Voce ja usou todas as autoprotecoes')
@@ -206,8 +226,9 @@ export const gameService = {
     if (game.phase === 'NIGHT') {
       if (game.nightTurn === 'NIGHT_INTRO') {
         game.nightTurn = 'NIGHT_ACTIONS'
-        game.timer = 0
+        game.timer = NIGHT_TURN_DURATIONS.NIGHT_ACTIONS
         io.to(roomId).emit('game:phaseChanged', buildState(roomId, players))
+        this.runTimer({ io, players, roomId })
         return
       }
       const night = resolveNight({ players, actions: game.nightActions })
@@ -232,10 +253,7 @@ export const gameService = {
 
     game.winner = game.winner ?? checkWinner(players)
     if (game.winner && phaseBeforeAdvance !== 'DAY_DISCUSSION') {
-      game.phase = 'GAME_OVER'
-      const state = buildState(roomId, players, true)
-      io.to(roomId).emit('game:phaseChanged', state)
-      io.to(roomId).emit('game:ended', { winner: game.winner, state })
+      endGame({ io, players, roomId, game })
       return
     }
 
@@ -250,6 +268,34 @@ export const gameService = {
     game.timer = game.phase === 'NIGHT' && game.nightTurn ? NIGHT_TURN_DURATIONS[game.nightTurn] : durationFor(game.phase)
     io.to(roomId).emit('game:phaseChanged', buildState(roomId, players))
     if (game.timer > 0) this.runTimer({ io, players, roomId })
+  },
+
+  /** Chamar depois que o jogador ja saiu de `players`. */
+  playerLeft({ io, players, roomId, playerId }: { io: Io; players: Player[]; roomId: string; playerId: string }) {
+    const game = games.get(roomId)
+    if (!game || game.phase === 'GAME_OVER') return
+
+    game.nightReady.delete(playerId)
+    game.skips.delete(playerId)
+    game.nightActions = game.nightActions.filter((action) => action.actorId !== playerId)
+    game.votes = Object.fromEntries(
+      Object.entries(game.votes).filter(([voterId, targetId]) => voterId !== playerId && targetId !== playerId),
+    )
+
+    // Vitoria ja decidida na votacao: a tela de resultado termina sozinha.
+    if (game.winner) return
+    game.winner = checkWinner(players)
+    if (game.winner) {
+      endGame({ io, players, roomId, game })
+      return
+    }
+
+    io.to(roomId).emit('game:phaseChanged', buildState(roomId, players))
+    if (game.phase === 'NIGHT' && game.nightTurn === 'NIGHT_ACTIONS') this.finishNightIfReady({ io, players, roomId })
+    if (game.phase === 'DAY_DISCUSSION') {
+      const aliveCount = players.filter((player) => player.isAlive).length
+      if (Object.keys(game.votes).length >= aliveCount || game.skips.size >= aliveCount) this.advance({ io, players, roomId })
+    }
   },
 
   reset(roomId: string) {

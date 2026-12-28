@@ -15,7 +15,7 @@ import type { RoomResponse } from '../../server/src/socket/events'
 export default function HomePage() {
   useSocketEvents()
   const router = useRouter()
-  const { name, avatar, setName, setAvatar, setPlayerId, setRoom, setError, error } = useGameStore()
+  const { name, avatar, setName, setAvatar, startSession, setRoom, setError, error } = useGameStore()
   const [code, setCode] = useState('')
 
   const createRoom = () => {
@@ -35,7 +35,7 @@ export default function HomePage() {
       const response = normalizeSocketAck(errorOrResponse, ackResponse)
       if (!response) return setError('Servidor nao respondeu. Tente novamente em alguns segundos.')
       if (!response.ok) return setError(response.message)
-      setPlayerId(response.playerId)
+      startSession({ roomId: response.roomId, playerId: response.playerId, token: response.token })
       setRoom(response.room)
       router.push(`/room/${response.roomId}`)
     })
@@ -58,7 +58,7 @@ export default function HomePage() {
       const response = normalizeSocketAck(errorOrResponse, ackResponse)
       if (!response) return setError('Servidor nao respondeu. Tente novamente em alguns segundos.')
       if (!response.ok) return setError(response.message)
-      setPlayerId(response.playerId)
+      startSession({ roomId: response.roomId, playerId: response.playerId, token: response.token })
       setRoom(response.room)
       router.push(`/room/${response.roomId}`)
     })

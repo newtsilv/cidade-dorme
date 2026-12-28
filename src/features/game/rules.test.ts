@@ -23,6 +23,7 @@ const players = (count: number): Player[] =>
     isHost: index === 0,
     isConnected: true,
     socketId: `socket-${index + 1}`,
+    token: `token-${index + 1}`,
   }))
 
 describe('game rules', () => {
@@ -66,6 +67,15 @@ describe('game rules', () => {
     })
 
     expect(result.eliminatedPlayerId).toBeUndefined()
+  })
+
+  test('two assassins: most chosen target dies and a tie is drawn between their targets', () => {
+    const table = players(4)
+    const kill = (actorId: string, targetId: string) => ({ actorId, targetId, type: 'kill' as const })
+
+    expect(resolveNight({ players: table, actions: [kill('a', 'p1'), kill('b', 'p2')], random: () => 0 }).eliminatedPlayerId).toBe('p1')
+    expect(resolveNight({ players: table, actions: [kill('a', 'p1'), kill('b', 'p2')], random: () => 0.99 }).eliminatedPlayerId).toBe('p2')
+    expect(resolveNight({ players: table, actions: [kill('a', 'p1'), kill('b', 'p2'), kill('c', 'p2')], random: () => 0 }).eliminatedPlayerId).toBe('p2')
   })
 
   test('vote elimination gives liar immediate solo victory', () => {

@@ -2,6 +2,7 @@
 
 import { create } from "zustand";
 import type { ChatMessage, GameState, RoleId } from "./types";
+import { clearSession, saveSession, type PlayerSession } from "@/lib/session";
 import type { PublicRoom } from "../../../server/src/socket/events";
 
 type DetectiveResult = { targetId: string; correct: boolean };
@@ -12,7 +13,10 @@ type GameStore = {
   room?: PublicRoom;
   game?: GameState;
   playerId?: string;
+  session?: PlayerSession;
   ownRole?: RoleId;
+  allyIds: string[];
+  nightSubmitted: boolean;
   messages: ChatMessage[];
   error?: string;
   detectiveResult?: DetectiveResult;
@@ -20,8 +24,9 @@ type GameStore = {
   setAvatar: (avatar: string) => void;
   setRoom: (room?: PublicRoom) => void;
   setGame: (game?: GameState) => void;
-  setPlayerId: (playerId: string) => void;
-  setOwnRole: (role?: RoleId) => void;
+  startSession: (session: PlayerSession) => void;
+  setOwnRole: (role?: RoleId, allyIds?: string[]) => void;
+  setNightSubmitted: (nightSubmitted: boolean) => void;
   addMessage: (message: ChatMessage) => void;
   setError: (message?: string) => void;
   setDetectiveResult: (result?: DetectiveResult) => void;
@@ -32,23 +37,35 @@ export const useGameStore = create<GameStore>()((set) => ({
   name: "",
   avatar: "emanuel",
   messages: [],
+  allyIds: [],
+  nightSubmitted: false,
   setName: (name) => set({ name }),
   setAvatar: (avatar) => set({ avatar }),
   setRoom: (room) => set({ room }),
   setGame: (game) => set({ game }),
-  setPlayerId: (playerId) => set({ playerId }),
-  setOwnRole: (ownRole) => set({ ownRole }),
+  startSession: (session) => {
+    saveSession(session);
+    set({ session, playerId: session.playerId });
+  },
+  setOwnRole: (ownRole, allyIds = []) => set({ ownRole, allyIds }),
+  setNightSubmitted: (nightSubmitted) => set({ nightSubmitted }),
   addMessage: (message) =>
     set((state) => ({ messages: [...state.messages, message] })),
   setError: (error) => set({ error }),
   setDetectiveResult: (detectiveResult) => set({ detectiveResult }),
-  resetSession: () =>
+  resetSession: () => {
+    clearSession();
     set({
       room: undefined,
       game: undefined,
       playerId: undefined,
+      session: undefined,
       ownRole: undefined,
+      allyIds: [],
+      nightSubmitted: false,
+      detectiveResult: undefined,
       messages: [],
       error: undefined,
-    }),
+    });
+  },
 }));
