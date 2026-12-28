@@ -5,7 +5,7 @@ import { getRoleImagePath } from '@/features/game/role-assets'
 import { getRole } from '@/features/game/roles'
 import type { RoleId } from '@/features/game/types'
 
-export function RoleRevealCard({ role }: { role?: RoleId }) {
+export function RoleRevealCard({ role, allyNames = [] }: { role?: RoleId; allyNames?: string[] }) {
   if (!role) return null
   const details = getRole(role)
   const roleImagePath = getRoleImagePath(role)
@@ -25,6 +25,7 @@ export function RoleRevealCard({ role }: { role?: RoleId }) {
         <div>
           <h2 className="font-display text-5xl font-black leading-none tracking-[-0.06em] text-[#dacbb6] [text-shadow:3px_3px_0_#171717]">{details.name}</h2>
           <p className="mt-2 text-sm font-bold text-[#dacbb6]/85 [text-shadow:1px_1px_0_#171717]">{details.description}</p>
+          {allyNames.length > 0 ? <p className="mt-2 text-sm font-black text-[#eac8a6] [text-shadow:1px_1px_0_#171717]">Seu cumplice: {allyNames.join(', ')}</p> : null}
         </div>
       </div>
     </motion.div>

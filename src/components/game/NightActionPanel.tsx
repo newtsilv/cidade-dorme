@@ -1,11 +1,12 @@
 'use client'
 
-import { useState } from 'react'
 import { motion } from 'framer-motion'
 import { PlayerCard } from './PlayerCard'
 import { GameBackdrop } from '@/components/layout/GameBackdrop'
 import { Button } from '@/components/ui/Button'
 import type { NightActionType, NightTurn, PublicPlayer, RoleId } from '@/features/game/types'
+import { useGameStore } from '@/features/game/store'
+import { formatTimer } from '@/lib/utils'
 import { getSocket, normalizeSocketAck } from '@/lib/socket'
 import type { ActionResponse } from '../../../server/src/socket/events'
 
@@ -27,28 +28,30 @@ const actionDetails: Partial<Record<RoleId, { title: string; helper: string; typ
   },
 }
 
-export function NightActionPanel({ players, playerId, role, nightTurn }: { players: PublicPlayer[]; playerId?: string; role?: RoleId; nightTurn?: NightTurn }) {
-  const [submission, setSubmission] = useState<{ nightTurn?: NightTurn; submitted: boolean }>({ submitted: false })
+export function NightActionPanel({ players, playerId, role, nightTurn, allyIds, timer }: { players: PublicPlayer[]; playerId?: string; role?: RoleId; nightTurn?: NightTurn; allyIds: string[]; timer: number }) {
+  const { nightSubmitted: submitted, setNightSubmitted, showAlert } = useGameStore()
+  const isAlive = Boolean(players.find((player) => player.id === playerId)?.isAlive)
+  const isActing = nightTurn === 'NIGHT_ACTIONS'
   const action = role ? actionDetails[role] : undefined
-  const canAct = Boolean(nightTurn === 'NIGHT_ACTIONS' && action)
-  const canContinue = nightTurn === 'NIGHT_ACTIONS' && !action
-  const submitted = submission.nightTurn === nightTurn ? submission.submitted : false
-  const targets = players.filter((player) => player.isAlive && (role === 'doctor' || player.id !== playerId))
+  const canAct = Boolean(isActing && isAlive && action)
+  const canContinue = isActing && isAlive && !action
+  const targets = players.filter((player) => player.isAlive && (role === 'doctor' || player.id !== playerId) && !(role === 'assassin' && allyIds.includes(player.id)))
+
+  const handleResponse = (errorOrResponse: unknown, ackResponse?: ActionResponse) => {
+    const response = normalizeSocketAck(errorOrResponse, ackResponse)
+    if (!response) return showAlert('O servidor não respondeu. Tente novamente.')
+    if (!response.ok) return showAlert(response.message)
+    setNightSubmitted(true)
+  }
 
   const chooseTarget = (targetId: string) => {
     if (!action || submitted) return
-    getSocket().emit('game:nightAction', { targetId, type: action.type }, (errorOrResponse: unknown, ackResponse?: ActionResponse) => {
-      const response = normalizeSocketAck(errorOrResponse, ackResponse)
-      if (response?.ok) setSubmission({ nightTurn, submitted: true })
-    })
+    getSocket().emit('game:nightAction', { targetId, type: action.type }, handleResponse)
   }
 
   const continueNight = () => {
     if (submitted) return
-    getSocket().emit('game:nightContinue', (errorOrResponse: unknown, ackResponse?: ActionResponse) => {
-      const response = normalizeSocketAck(errorOrResponse, ackResponse)
-      if (response?.ok) setSubmission({ nightTurn, submitted: true })
-    })
+    getSocket().emit('game:nightContinue', handleResponse)
   }
 
   return (
@@ -65,16 +68,17 @@ export function NightActionPanel({ players, playerId, role, nightTurn }: { playe
           <motion.div initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} className={canAct ? 'mb-6 text-center' : 'text-center'}>
             <p className="text-sm font-black uppercase tracking-[0.45em] text-[#eac8a6] [text-shadow:2px_2px_0_#171717]">Noite</p>
             <h1 className="font-display text-5xl font-black leading-none tracking-[-0.07em] text-[#dacbb6] [text-shadow:4px_4px_0_#171717,7px_7px_0_rgba(94,115,129,0.95)] md:text-7xl">
-              {action?.title ?? 'Voce ouve barulhos suspeitos'}
+              {!isAlive ? 'Voce esta morto' : action?.title ?? 'Voce ouve barulhos suspeitos'}
             </h1>
             <p className="mt-3 font-bold text-[#dacbb6]/80 [text-shadow:2px_2px_0_#171717]">
-              {submitted ? 'Registrado. Aguardando os outros jogadores.' : action?.helper ?? 'Voce ouve barulhos suspeitos pela cidade. Clique para continuar.'}
+              {!isAlive ? 'Aguarde a cidade acordar.' : submitted ? 'Registrado. Aguardando os outros jogadores.' : action?.helper ?? 'Voce ouve barulhos suspeitos pela cidade. Clique para continuar.'}
             </p>
+            <p className="font-display mt-2 text-2xl font-black text-[#eac8a6]">{formatTimer(timer)}</p>
           </motion.div>
         ) : null}
 
         {canAct && !submitted ? (
-          <div className="grid max-h-[58vh] grid-cols-2 gap-4 overflow-hidden sm:grid-cols-3 md:grid-cols-4">
+          <div className="grid max-h-[58vh] grid-cols-2 gap-4 overflow-y-auto overscroll-contain p-2 pb-4 sm:grid-cols-3 md:grid-cols-4">
             {targets.map((player) => (
               <div key={player.id}>
                 <PlayerCard player={player} onClick={() => chooseTarget(player.id)} />

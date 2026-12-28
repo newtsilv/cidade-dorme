@@ -11,6 +11,6 @@ describe('lobby validation', () => {
   })
 
   test('explains why a short room code cannot be used to join', () => {
-    expect(getJoinRoomError('Ana', 'A1')).toBe('Digite um codigo de sala valido.')
+    expect(getJoinRoomError('Ana', 'A1')).toBe('Digite um código de sala válido.')
   })
 })

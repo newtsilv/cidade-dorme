@@ -34,9 +34,11 @@ export type Player = {
   isHost: boolean
   isConnected: boolean
   socketId: string
+  /** Segredo de reconexao. Nunca enviar para outros jogadores. */
+  token: string
 }
 
-export type PublicPlayer = Omit<Player, 'role' | 'socketId'> & {
+export type PublicPlayer = Omit<Player, 'role' | 'socketId' | 'token'> & {
   role?: RoleId
 }
 
@@ -65,8 +67,7 @@ export type GameState = {
   players: PublicPlayer[]
   round: number
   timer: number
-  votes: Record<string, string>
-  nightActions: NightAction[]
+  votedPlayerIds: string[]
   winner?: Winner
   nightTurn?: NightTurn
   lastNightEliminatedPlayerId?: string

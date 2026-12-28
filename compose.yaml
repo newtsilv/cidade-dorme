@@ -1,0 +1,36 @@
+# Back na VPS, com Caddy e rede proprios, sem ligacao com outros projetos.
+name: cidade-dorme
+services:
+  back:
+    build: .
+    restart: unless-stopped
+    environment:
+      PORT: "4000"
+      CLIENT_ORIGIN: https://cidade-dorme-pink.vercel.app
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      start_interval: 1s
+    logging: &logs
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  caddy:
+    build: ./caddy
+    restart: unless-stopped
+    depends_on: [back]
+    ports:
+      - "8443:8443"
+    environment:
+      DUCKDNS_TOKEN: ${DUCKDNS_TOKEN:-}
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    logging: *logs
+
+volumes:
+  caddy_data:
+  caddy_config:

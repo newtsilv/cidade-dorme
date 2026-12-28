@@ -20,9 +20,35 @@ describe('roomService connection recovery', () => {
     const { room, player } = roomService.createRoom({ name: 'Host', avatar: 'emanuel', socketId: 'socket-1' })
     roomService.disconnect(player.id)
 
-    const reconnected = roomService.reconnect({ roomId: room.id, playerId: player.id, socketId: 'socket-2' })
+    const reconnected = roomService.reconnect({ roomId: room.id, playerId: player.id, token: player.token, socketId: 'socket-2' })
 
     expect(reconnected?.player).toMatchObject({ id: player.id, socketId: 'socket-2', isConnected: true })
     expect(reconnected?.room.players).toHaveLength(1)
+  })
+
+  test('refuses to reconnect without the private token, which is never public', () => {
+    const { room, player } = roomService.createRoom({ name: 'Host', avatar: 'emanuel', socketId: 'socket-1' })
+
+    expect(roomService.reconnect({ roomId: room.id, playerId: player.id, token: 'x', socketId: 'socket-2' })).toBeUndefined()
+    expect(JSON.stringify(roomService.publicRoom(room))).not.toContain(player.token)
+  })
+
+  test('ignores the late disconnect of a replaced socket', () => {
+    const { room, player } = roomService.createRoom({ name: 'Host', avatar: 'emanuel', socketId: 'socket-1' })
+    roomService.reconnect({ roomId: room.id, playerId: player.id, token: player.token, socketId: 'socket-2' })
+
+    expect(roomService.disconnect(player.id, 'socket-1')).toBeUndefined()
+    expect(player.isConnected).toBe(true)
+  })
+
+  test('keeps the same players array and passes host on when someone leaves', () => {
+    const { room, player } = roomService.createRoom({ name: 'Host', avatar: 'emanuel', socketId: 'socket-1' })
+    const { player: guest } = roomService.joinRoom({ code: room.code, name: 'Guest', avatar: 'newt', socketId: 'socket-2' })
+    const list = room.players
+    roomService.leave(player.id)
+
+    expect(room.players).toBe(list)
+    expect(room.hostId).toBe(guest.id)
+    expect(guest.isHost).toBe(true)
   })
 })

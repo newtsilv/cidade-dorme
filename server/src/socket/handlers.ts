@@ -2,207 +2,237 @@ import type { Server, Socket } from 'socket.io'
 import { createMessage } from '../chat/chat-service'
 import { gameService } from '../game/game-service'
 import { roomService } from '../rooms/room-service'
+import type { NightActionType } from '../../../src/features/game/types'
 import type { ClientToServerEvents, InterServerEvents, ServerToClientEvents, SocketData } from './events'
 
 type Io = Server<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>
-type AppSocket = Socket<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>
+type Payload = Record<string, unknown>
+type Ack = (response: unknown) => void
 
 const DISCONNECT_GRACE_MS = 30_000
+const MAX_AVATAR_LENGTH = 40
+const CHAT_INTERVAL_MS = 500
+const NIGHT_ACTION_TYPES: NightActionType[] = ['kill', 'protect', 'guess-assassin']
 const pendingDisconnects = new Map<string, NodeJS.Timeout>()
 
-const isValidName = (name: string): boolean => name.trim().length >= 2 && name.trim().length <= 24
-
-const emitRoom = (io: Io, roomId: string, revealRoles = false) => {
-  const room = roomService.getRoom(roomId)
-  if (room) io.to(room.id).emit('room:updated', roomService.publicRoom(room, revealRoles))
+const readString = (payload: Payload, key: string): string => {
+  const value = payload[key]
+  if (typeof value !== 'string') throw new Error('Dados inválidos')
+  return value
 }
 
-const handleError = (socket: AppSocket, error: unknown) => {
-  const message = error instanceof Error ? error.message : 'Erro inesperado'
-  socket.emit('error', { message })
+const readName = (payload: Payload): string => {
+  const name = readString(payload, 'name').trim()
+  if (name.length < 2 || name.length > 24) throw new Error('Nome deve ter entre 2 e 24 caracteres')
+  return name
+}
+
+const readAvatar = (payload: Payload): string => readString(payload, 'avatar').slice(0, MAX_AVATAR_LENGTH)
+
+const readNightActionType = (payload: Payload): NightActionType => {
+  const type = NIGHT_ACTION_TYPES.find((candidate) => candidate === payload.type)
+  if (!type) throw new Error('Dados inválidos')
+  return type
+}
+
+const emitRoom = (io: Io, roomId: string) => {
+  const room = roomService.getRoom(roomId)
+  if (room) io.to(room.id).emit('room:updated', roomService.publicRoom(room))
+}
+
+const cancelPendingDisconnect = (playerId: string) => {
+  const pending = pendingDisconnects.get(playerId)
+  if (pending) clearTimeout(pending)
+  pendingDisconnects.delete(playerId)
+}
+
+const removePlayer = (io: Io, playerId: string) => {
+  cancelPendingDisconnect(playerId)
+  const roomId = roomService.getRoomByPlayer(playerId)?.id
+  if (!roomId) return
+
+  const room = roomService.leave(playerId)
+  if (!room) {
+    gameService.reset(roomId)
+    return
+  }
+  gameService.playerLeft({ io, players: room.players, roomId, playerId })
+  emitRoom(io, roomId)
 }
 
 export const registerSocketHandlers = (io: Io) => {
   io.on('connection', (socket) => {
-    socket.on('player:reconnect', ({ roomId, playerId }) => {
-      const pendingDisconnect = pendingDisconnects.get(playerId)
-      if (pendingDisconnect) {
-        clearTimeout(pendingDisconnect)
-        pendingDisconnects.delete(playerId)
+    let lastChatAt = 0
+
+    // O conteudo vem da rede e pode ser qualquer coisa: nada aqui pode lancar para fora,
+    // porque uma excecao nao tratada derruba o processo e todas as salas.
+    const handle = (event: keyof ClientToServerEvents, run: (payload: Payload, ack: Ack) => void) => {
+      const untypedSocket = socket as unknown as Socket
+      untypedSocket.on(event, (...args: unknown[]) => {
+        const last = args.at(-1)
+        const ack: Ack = typeof last === 'function' ? (last as Ack) : () => undefined
+        const payload = args[0] && typeof args[0] === 'object' ? (args[0] as Payload) : {}
+        try {
+          run(payload, ack)
+        } catch (error) {
+          const message = error instanceof Error ? error.message : 'Erro inesperado'
+          ack({ ok: false, message })
+          socket.emit('error', { message })
+        }
+      })
+    }
+
+    const currentSession = () => {
+      const room = roomService.getRoom(socket.data.roomId)
+      const player = room?.players.find((candidate) => candidate.id === socket.data.playerId)
+      if (!room || !player) throw new Error('Sala não encontrada')
+      return { room, player }
+    }
+
+    const leave = () => {
+      const { playerId, roomId } = socket.data
+      socket.data.playerId = undefined
+      socket.data.roomId = undefined
+      if (roomId) socket.leave(roomId)
+      if (playerId) removePlayer(io, playerId)
+    }
+
+    const enterRoom = ({ room, player }: ReturnType<typeof roomService.createRoom>, ack: Ack) => {
+      socket.data.playerId = player.id
+      socket.data.roomId = room.id
+      socket.join(room.id)
+      ack({ ok: true, roomId: room.id, code: room.code, playerId: player.id, token: player.token, room: roomService.publicRoom(room) })
+      emitRoom(io, room.id)
+    }
+
+    handle('player:reconnect', (payload, ack) => {
+      const roomId = readString(payload, 'roomId')
+      const playerId = readString(payload, 'playerId')
+      const reconnected = roomService.reconnect({ roomId, playerId, token: readString(payload, 'token'), socketId: socket.id })
+      if (!reconnected) {
+        ack({ ok: false, message: 'Sua sessão nesta sala expirou' })
+        return
       }
+      cancelPendingDisconnect(playerId)
 
-      const reconnected = roomService.reconnect({ roomId, playerId, socketId: socket.id })
-      if (!reconnected) return
-
+      const { room, player, previousSocketId } = reconnected
+      if (previousSocketId !== socket.id) io.in(previousSocketId).disconnectSockets(true)
       socket.data.playerId = playerId
       socket.data.roomId = roomId
       socket.join(roomId)
       emitRoom(io, roomId)
 
-      const state = gameService.state(roomId, reconnected.room.players)
+      const state = gameService.state(roomId, room.players)
+      if (player.role) socket.emit('game:roleAssigned', { role: player.role, allyIds: gameService.allyIds(room.players, player) })
       if (state.phase !== 'LOBBY') socket.emit('game:phaseChanged', state)
-      if (reconnected.player.role) socket.emit('game:roleAssigned', { role: reconnected.player.role })
+      ack({ ok: true, phase: state.phase, nightSubmitted: gameService.hasSubmittedNight(roomId, playerId) })
     })
 
-    socket.on('room:create', ({ name, avatar }, callback) => {
-      try {
-        if (!isValidName(name)) throw new Error('Nome deve ter entre 2 e 24 caracteres')
-        const { room, player } = roomService.createRoom({ name: name.trim(), avatar, socketId: socket.id })
-        socket.data.playerId = player.id
-        socket.data.roomId = room.id
-        socket.join(room.id)
-        callback?.({ ok: true, roomId: room.id, code: room.code, playerId: player.id, room: roomService.publicRoom(room) })
-        emitRoom(io, room.id)
-      } catch (error) {
-        callback?.({ ok: false, message: error instanceof Error ? error.message : 'Erro ao criar sala' })
-        handleError(socket, error)
+    handle('room:create', (payload, ack) => {
+      const input = { name: readName(payload), avatar: readAvatar(payload), socketId: socket.id }
+      leave()
+      enterRoom(roomService.createRoom(input), ack)
+    })
+
+    handle('room:join', (payload, ack) => {
+      const input = { code: readString(payload, 'code').trim(), name: readName(payload), avatar: readAvatar(payload), socketId: socket.id }
+      const previousPlayerId = socket.data.playerId
+      const previousRoomId = socket.data.roomId
+      const joined = roomService.joinRoom(input)
+      if (previousPlayerId) removePlayer(io, previousPlayerId)
+      if (previousRoomId && previousRoomId !== joined.room.id) socket.leave(previousRoomId)
+      enterRoom(joined, ack)
+    })
+
+    handle('player:updateAvatar', (payload, ack) => {
+      const { room, player } = currentSession()
+      roomService.updateAvatar(player.id, readAvatar(payload))
+      emitRoom(io, room.id)
+      ack({ ok: true })
+    })
+
+    handle('game:start', (_payload, ack) => {
+      const { room, player } = currentSession()
+      if (room.hostId !== player.id) throw new Error('Apenas o host pode iniciar')
+      if (room.status !== 'lobby') throw new Error('A partida já começou')
+      if (room.players.length < 4) throw new Error('Mínimo de 4 jogadores para iniciar')
+      room.status = 'playing'
+      gameService.start({ io, roomId: room.id, players: room.players })
+      emitRoom(io, room.id)
+      ack({ ok: true })
+    })
+
+    handle('game:nightAction', (payload, ack) => {
+      const { room, player } = currentSession()
+      gameService.addNightAction({
+        io,
+        players: room.players,
+        roomId: room.id,
+        actorId: player.id,
+        targetId: readString(payload, 'targetId'),
+        type: readNightActionType(payload),
+      })
+      ack({ ok: true })
+    })
+
+    handle('game:nightContinue', (_payload, ack) => {
+      const { room, player } = currentSession()
+      gameService.continueNight({ io, players: room.players, roomId: room.id, playerId: player.id })
+      ack({ ok: true })
+    })
+
+    handle('game:vote', (payload, ack) => {
+      const { room, player } = currentSession()
+      gameService.vote({ io, players: room.players, roomId: room.id, voterId: player.id, targetId: readString(payload, 'targetId') })
+      ack({ ok: true })
+    })
+
+    handle('game:skip', (_payload, ack) => {
+      const { room, player } = currentSession()
+      gameService.skip({ io, players: room.players, roomId: room.id, playerId: player.id })
+      ack({ ok: true })
+    })
+
+    handle('chat:message', (payload, ack) => {
+      const { room, player } = currentSession()
+      const text = readString(payload, 'text')
+      if (!player.isAlive) throw new Error('Jogadores mortos não podem conversar')
+      if (gameService.state(room.id, room.players).phase !== 'DAY_DISCUSSION') throw new Error('Chat liberado apenas durante discussão')
+      if (Date.now() - lastChatAt < CHAT_INTERVAL_MS) throw new Error('Calma! Espere um instante para enviar outra mensagem')
+      lastChatAt = Date.now()
+      if (text.trim()) io.to(room.id).emit('chat:messageReceived', createMessage({ roomId: room.id, player, text }))
+      ack({ ok: true })
+    })
+
+    handle('game:replay', (_payload, ack) => {
+      const { room } = currentSession()
+      // Outro jogador ja levou a sala de volta ao lobby.
+      if (room.status === 'lobby') {
+        ack({ ok: true })
+        return
       }
+      if (gameService.state(room.id, room.players).phase !== 'GAME_OVER') throw new Error('A partida ainda não terminou')
+      gameService.reset(room.id)
+      const resetRoom = roomService.resetForReplay(room.id)
+      if (!resetRoom) throw new Error('Sala não encontrada')
+      io.to(resetRoom.id).emit('game:replayed', roomService.publicRoom(resetRoom))
+      emitRoom(io, resetRoom.id)
+      ack({ ok: true })
     })
 
-    socket.on('room:join', ({ code, name, avatar }, callback) => {
-      try {
-        if (!isValidName(name)) throw new Error('Nome deve ter entre 2 e 24 caracteres')
-        const { room, player } = roomService.joinRoom({ code, name: name.trim(), avatar, socketId: socket.id })
-        socket.data.playerId = player.id
-        socket.data.roomId = room.id
-        socket.join(room.id)
-        callback?.({ ok: true, roomId: room.id, code: room.code, playerId: player.id, room: roomService.publicRoom(room) })
-        emitRoom(io, room.id)
-      } catch (error) {
-        callback?.({ ok: false, message: error instanceof Error ? error.message : 'Erro ao entrar na sala' })
-        handleError(socket, error)
-      }
+    handle('player:leave', (_payload, ack) => {
+      leave()
+      ack({ ok: true })
     })
 
-    socket.on('player:updateAvatar', ({ avatar }) => {
-      try {
-        if (!socket.data.playerId || !socket.data.roomId) throw new Error('Jogador nao conectado a uma sala')
-        roomService.updateAvatar(socket.data.playerId, avatar)
-        emitRoom(io, socket.data.roomId)
-      } catch (error) {
-        handleError(socket, error)
-      }
-    })
-
-    socket.on('game:start', () => {
-      try {
-        const room = roomService.getRoom(socket.data.roomId)
-        const playerId = socket.data.playerId
-        if (!room || !playerId) throw new Error('Sala nao encontrada')
-        if (room.hostId !== playerId) throw new Error('Apenas o host pode iniciar')
-        if (room.players.length < 4) throw new Error('Minimo de 4 jogadores para iniciar')
-        room.status = 'playing'
-        gameService.start({ io, roomId: room.id, players: room.players })
-        emitRoom(io, room.id)
-      } catch (error) {
-        handleError(socket, error)
-      }
-    })
-
-    socket.on('game:nightAction', ({ targetId, type }, callback) => {
-      try {
-        const room = roomService.getRoom(socket.data.roomId)
-        if (!room || !socket.data.playerId) throw new Error('Sala nao encontrada')
-        gameService.addNightAction({
-          io,
-          players: room.players,
-          roomId: room.id,
-          actorId: socket.data.playerId,
-          targetId,
-          type,
-        })
-        callback?.({ ok: true })
-      } catch (error) {
-        callback?.({ ok: false, message: error instanceof Error ? error.message : 'Erro ao registrar acao' })
-        handleError(socket, error)
-      }
-    })
-
-    socket.on('game:nightContinue', (callback) => {
-      try {
-        const room = roomService.getRoom(socket.data.roomId)
-        if (!room || !socket.data.playerId) throw new Error('Sala nao encontrada')
-        gameService.continueNight({ io, players: room.players, roomId: room.id, playerId: socket.data.playerId })
-        callback?.({ ok: true })
-      } catch (error) {
-        callback?.({ ok: false, message: error instanceof Error ? error.message : 'Erro ao continuar' })
-        handleError(socket, error)
-      }
-    })
-
-    socket.on('game:vote', ({ targetId }) => {
-      try {
-        const room = roomService.getRoom(socket.data.roomId)
-        if (!room || !socket.data.playerId) throw new Error('Sala nao encontrada')
-        gameService.vote({ io, players: room.players, roomId: room.id, voterId: socket.data.playerId, targetId })
-      } catch (error) {
-        handleError(socket, error)
-      }
-    })
-
-    socket.on('game:skip', () => {
-      try {
-        const room = roomService.getRoom(socket.data.roomId)
-        if (!room || !socket.data.playerId) throw new Error('Sala nao encontrada')
-        gameService.skip({ io, players: room.players, roomId: room.id, playerId: socket.data.playerId })
-      } catch (error) {
-        handleError(socket, error)
-      }
-    })
-
-    socket.on('chat:message', ({ text }) => {
-      try {
-        const room = roomService.getRoom(socket.data.roomId)
-        const player = room?.players.find((candidate) => candidate.id === socket.data.playerId)
-        const state = room ? gameService.state(room.id, room.players) : undefined
-        if (!room || !player || !state) throw new Error('Sala nao encontrada')
-        if (!player.isAlive) throw new Error('Jogadores mortos nao podem conversar')
-        if (state.phase !== 'DAY_DISCUSSION') throw new Error('Chat liberado apenas durante discussao')
-        if (!text.trim()) return
-
-        io.to(room.id).emit('chat:messageReceived', createMessage({ roomId: room.id, player, text }))
-      } catch (error) {
-        handleError(socket, error)
-      }
-    })
-
-    socket.on('game:replay', () => {
-      try {
-        const room = roomService.getRoom(socket.data.roomId)
-        if (!room) throw new Error('Sala nao encontrada')
-        gameService.reset(room.id)
-        const resetRoom = roomService.resetForReplay(room.id)
-        if (!resetRoom) throw new Error('Sala nao encontrada')
-        io.to(resetRoom.id).emit('game:replayed', roomService.publicRoom(resetRoom))
-        emitRoom(io, resetRoom.id)
-      } catch (error) {
-        handleError(socket, error)
-      }
-    })
-
-    const leave = () => {
-      const roomId = socket.data.roomId
-      if (socket.data.playerId) pendingDisconnects.delete(socket.data.playerId)
-      const room = roomService.leave(socket.data.playerId)
-      if (roomId) socket.leave(roomId)
-      if (room) emitRoom(io, room.id)
-    }
-
-    socket.on('player:leave', leave)
     socket.on('disconnect', () => {
-      const playerId = socket.data.playerId
-      const roomId = socket.data.roomId
-      const room = roomService.disconnect(playerId)
-      if (room) emitRoom(io, room.id)
-      if (!playerId) return
+      const { playerId } = socket.data
+      const room = roomService.disconnect(playerId, socket.id)
+      if (!room || !playerId) return
 
-      const timeout = setTimeout(() => {
-        pendingDisconnects.delete(playerId)
-        const updatedRoom = roomService.leave(playerId)
-        if (roomId) socket.leave(roomId)
-        if (updatedRoom) emitRoom(io, updatedRoom.id)
-      }, DISCONNECT_GRACE_MS)
-      pendingDisconnects.set(playerId, timeout)
+      emitRoom(io, room.id)
+      cancelPendingDisconnect(playerId)
+      pendingDisconnects.set(playerId, setTimeout(() => removePlayer(io, playerId), DISCONNECT_GRACE_MS))
     })
   })
 }

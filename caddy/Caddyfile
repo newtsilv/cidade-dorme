@@ -1,0 +1,7 @@
+cidade-dorme.duckdns.org:8443 {
+	tls {
+		dns duckdns {env.DUCKDNS_TOKEN}
+	}
+	reverse_proxy back:4000
+	header -Server
+}
