@@ -49,7 +49,7 @@ export function LobbyClient() {
           <RoomCodeBox code={room.code} />
           {me?.isHost ? <BotSelector botCount={botCount} maxBots={MAX_PLAYERS - humanCount} /> : null}
           <p className="bg-[#dacbb6]/95 p-4 text-sm font-bold text-[#171717] shadow-[6px_7px_0_rgba(23,23,23,0.45)] [clip-path:polygon(2%_0,98%_3%,100%_100%,0_96%)]">
-            {room.players.length < 4 ? `Faltam ${4 - room.players.length} jogador(es) para iniciar.` : 'Minimo atingido. O host pode iniciar.'}
+            {room.players.length < 4 ? `Faltam ${4 - room.players.length} jogador(es) para iniciar.` : 'Mínimo atingido. O host pode iniciar.'}
           </p>
         </aside>
         <PlayerList players={room.players} />

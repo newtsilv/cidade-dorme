@@ -41,33 +41,34 @@ export function GameClient() {
   }
 
   return (
-    <GameBackdrop className="px-5 py-6" contentClassName="mx-auto max-w-7xl pt-28 md:pt-24" visibility="muted">
+    <GameBackdrop className="px-5 pb-6" contentClassName="mx-auto max-w-7xl" visibility="muted">
       {game.phase === 'NIGHT' ? <NightActionPanel players={game.players} playerId={playerId} role={ownRole} nightTurn={game.nightTurn} allyIds={allyIds} timer={game.timer} /> : null}
       <VoteResolutionOverlay game={game} />
       <GameResultModal game={game} />
 
-      {game.phase !== 'NIGHT' ? (
-        <div className="fixed inset-x-4 top-4 z-[90] grid gap-4 md:grid-cols-[1fr_auto]">
+      {/* Noite, resultado da votacao e fim de jogo tem tela cheia com titulo proprio. */}
+      {game.phase === 'REVEAL_ROLES' || game.phase === 'DAY_DISCUSSION' ? (
+        <div className="sticky top-0 z-30 -mx-5 mb-4 grid grid-cols-[1fr_auto] gap-3 bg-[#171717]/85 px-5 py-3 backdrop-blur-md md:gap-4">
           <PhaseBanner phase={game.phase} />
           <GameTimer seconds={game.timer} />
         </div>
       ) : null}
 
       {game.phase === 'REVEAL_ROLES' ? (
-        <div className="py-10"><RoleRevealCard role={ownRole} allyNames={game.players.filter((player) => allyIds.includes(player.id)).map((player) => player.name)} /></div>
+        <div className="py-4"><RoleRevealCard role={ownRole} allyNames={game.players.filter((player) => allyIds.includes(player.id)).map((player) => player.name)} /></div>
       ) : null}
 
       {game.phase === 'DAY_DISCUSSION' ? (
         <section className="mb-5 bg-[#dacbb6]/95 p-4 text-[#171717] shadow-[7px_8px_0_rgba(94,115,129,0.72)] [clip-path:polygon(1%_0,99%_2%,100%_100%,0_96%)]">
           <p className="text-sm font-black uppercase tracking-[0.3em] text-[#5e7381]">A cidade acordou</p>
-          <h2 className="font-display text-3xl font-black leading-none tracking-[-0.05em]">{nightDeath ? `${nightDeath} morreu durante a noite.` : 'Ninguem morreu durante a noite.'}</h2>
-          {playerDiedTonight ? <p className="mt-3 bg-red-900 px-4 py-3 text-sm font-black uppercase tracking-[0.18em] text-[#eac8a6] shadow-[4px_5px_0_#171717] [clip-path:polygon(2%_0,98%_3%,100%_100%,0_96%)]">Voce morreu. Agora observe a cidade decidir.</p> : null}
+          <h2 className="font-display text-3xl font-black leading-none tracking-[-0.05em]">{nightDeath ? `${nightDeath} morreu durante a noite.` : 'Ninguém morreu durante a noite.'}</h2>
+          {playerDiedTonight ? <p className="mt-3 bg-red-900 px-4 py-3 text-sm font-black uppercase tracking-[0.18em] text-[#eac8a6] shadow-[4px_5px_0_#171717] [clip-path:polygon(2%_0,98%_3%,100%_100%,0_96%)]">Você morreu. Agora observe a cidade decidir.</p> : null}
         </section>
       ) : null}
 
       {detectiveResult ? (
         <section className="mb-5 bg-[#5e7381]/95 p-4 font-bold text-[#dacbb6] shadow-[7px_8px_0_rgba(23,23,23,0.55)] [clip-path:polygon(1%_0,99%_2%,100%_100%,0_96%)]">
-          Palpite do detetive: {detectiveResult.correct ? 'voce acertou.' : 'voce errou.'}
+          Palpite do detetive: {detectiveResult.correct ? 'você acertou.' : 'você errou.'}
         </section>
       ) : null}
 
@@ -95,7 +96,7 @@ export function GameClient() {
           <div className="w-full max-w-lg bg-[#dacbb6]/95 p-6 text-center text-[#171717] shadow-[14px_16px_0_rgba(94,115,129,0.82)] [clip-path:polygon(1%_0,98%_1%,100%_24%,98%_100%,2%_98%,0_52%)]">
             <p className="text-sm font-black uppercase tracking-[0.28em] text-[#5e7381]">Confirmar voto</p>
             <h2 className="font-display mt-2 text-5xl font-black leading-none tracking-[-0.06em]">{selectedVoteTarget.name}?</h2>
-            <p className="mt-3 text-sm font-bold text-[#171717]/70">Essa carta sera seu voto nesta rodada.</p>
+            <p className="mt-3 text-sm font-bold text-[#171717]/70">Essa carta será seu voto nesta rodada.</p>
             <div className="mt-5 flex flex-wrap justify-center gap-3">
               <Button variant="ghost" onClick={() => setSelectedVoteTargetId(undefined)}>Cancelar</Button>
               <Button onClick={confirmVote}>Confirmar voto</Button>

@@ -30,6 +30,8 @@ export type Player = {
   name: string
   avatar: string
   role?: RoleId
+  /** Cargo da partida anterior, usado so para variar o sorteio. */
+  previousRole?: RoleId
   isAlive: boolean
   isHost: boolean
   isConnected: boolean
@@ -39,7 +41,7 @@ export type Player = {
   token: string
 }
 
-export type PublicPlayer = Omit<Player, 'role' | 'socketId' | 'token'> & {
+export type PublicPlayer = Omit<Player, 'role' | 'previousRole' | 'socketId' | 'token'> & {
   role?: RoleId
 }
 

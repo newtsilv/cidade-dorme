@@ -33,8 +33,19 @@ export const getRoleDeck = (playerCount: number): RoleId[] => {
   return roles
 }
 
+const MAX_REDEALS = 50
+
 export const assignRoles = (players: Player[], random: RandomSource = Math.random): Player[] => {
-  const roleDeck = shuffle(getRoleDeck(players.length), random)
+  const deck = getRoleDeck(players.length)
+  const repeats = (roles: RoleId[]): number =>
+    players.filter((player, index) => roles[index] !== 'citizen' && roles[index] === player.previousRole).length
+
+  // Sorteia de novo se mais de um cargo especial cair com a mesma pessoa da partida anterior.
+  // Um ainda pode repetir: proibir tudo entregaria quem nao e o assassino.
+  let roleDeck = shuffle(deck, random)
+  for (let attempt = 0; attempt < MAX_REDEALS && repeats(roleDeck) > 1; attempt += 1) {
+    roleDeck = shuffle(deck, random)
+  }
   return players.map((player, index) => ({ ...player, role: roleDeck[index], isAlive: true }))
 }
 

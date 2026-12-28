@@ -12,13 +12,13 @@ import type { ActionResponse } from '../../../server/src/socket/events'
 
 const actionDetails: Partial<Record<RoleId, { title: string; helper: string; type: NightActionType }>> = {
   assassin: {
-    title: 'Escolha uma vitima',
+    title: 'Escolha uma vítima',
     helper: 'Escolha uma pessoa para atacar durante a noite.',
     type: 'kill',
   },
   doctor: {
-    title: 'Escolha uma protecao',
-    helper: 'Escolha uma pessoa para tentar proteger. Voce pode se proteger ate 3 vezes por partida.',
+    title: 'Escolha uma proteção',
+    helper: 'Escolha uma pessoa para tentar proteger. Você pode se proteger até 3 vezes por partida.',
     type: 'protect',
   },
   detective: {
@@ -56,7 +56,7 @@ export function NightActionPanel({ players, playerId, role, nightTurn, allyIds, 
 
   return (
     <GameBackdrop className="fixed inset-0 z-40 overflow-hidden px-5 py-8" visibility={canAct ? 'muted' : 'balanced'}>
-      <div className="mx-auto flex h-screen max-w-6xl flex-col justify-center">
+      <div className="mx-auto flex h-[calc(100dvh-4rem)] max-w-6xl flex-col justify-center">
         {nightTurn !== 'NIGHT_ACTIONS' ? (
           <motion.div initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} className="text-center">
             <p className="text-sm font-black uppercase tracking-[0.45em] text-[#eac8a6] [text-shadow:2px_2px_0_#171717]">Noite</p>
@@ -65,20 +65,20 @@ export function NightActionPanel({ players, playerId, role, nightTurn, allyIds, 
         ) : null}
 
         {nightTurn === 'NIGHT_ACTIONS' ? (
-          <motion.div initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} className={canAct ? 'mb-6 text-center' : 'text-center'}>
+          <motion.div initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} className={canAct ? 'mb-4 shrink-0 text-center md:mb-6' : 'text-center'}>
             <p className="text-sm font-black uppercase tracking-[0.45em] text-[#eac8a6] [text-shadow:2px_2px_0_#171717]">Noite</p>
             <h1 className="font-display text-5xl font-black leading-none tracking-[-0.07em] text-[#dacbb6] [text-shadow:4px_4px_0_#171717,7px_7px_0_rgba(94,115,129,0.95)] md:text-7xl">
-              {!isAlive ? 'Voce esta morto' : action?.title ?? 'Voce ouve barulhos suspeitos'}
+              {!isAlive ? 'Você está morto' : action?.title ?? 'Você ouve barulhos suspeitos'}
             </h1>
             <p className="mt-3 font-bold text-[#dacbb6]/80 [text-shadow:2px_2px_0_#171717]">
-              {!isAlive ? 'Aguarde a cidade acordar.' : submitted ? 'Registrado. Aguardando os outros jogadores.' : action?.helper ?? 'Voce ouve barulhos suspeitos pela cidade. Clique para continuar.'}
+              {!isAlive ? 'Aguarde a cidade acordar.' : submitted ? 'Registrado. Aguardando os outros jogadores.' : action?.helper ?? 'Você ouve barulhos suspeitos pela cidade. Clique para continuar.'}
             </p>
             <p className="font-display mt-2 text-2xl font-black text-[#eac8a6]">{formatTimer(timer)}</p>
           </motion.div>
         ) : null}
 
         {canAct && !submitted ? (
-          <div className="grid max-h-[58vh] grid-cols-2 gap-4 overflow-y-auto overscroll-contain p-2 pb-4 sm:grid-cols-3 md:grid-cols-4">
+          <div className="grid min-h-0 grid-cols-2 gap-4 overflow-y-auto overscroll-contain p-2 pb-4 sm:grid-cols-3 md:grid-cols-4">
             {targets.map((player) => (
               <div key={player.id}>
                 <PlayerCard player={player} onClick={() => chooseTarget(player.id)} />

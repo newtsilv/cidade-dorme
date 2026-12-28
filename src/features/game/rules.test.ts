@@ -48,6 +48,20 @@ describe('game rules', () => {
     expect(assigned.filter((player) => player.role === 'assassin')).toHaveLength(2)
   })
 
+  test('consecutive games repeat at most one special role', () => {
+    let table = players(4)
+    let repeatedAssassin = 0
+    for (let game = 0; game < 500; game += 1) {
+      const next = assignRoles(table.map((player) => ({ ...player, previousRole: player.role })))
+      const repeated = next.filter((player) => player.role !== 'citizen' && player.role === player.previousRole)
+      expect(repeated.length).toBeLessThanOrEqual(1)
+      if (repeated.some((player) => player.role === 'assassin')) repeatedAssassin += 1
+      table = next
+    }
+    // Ainda pode repetir, senao a mesa saberia quem nao e o assassino.
+    expect(repeatedAssassin).toBeGreaterThan(0)
+  })
+
   test('detective guess returns only whether target is assassin', () => {
     const result = resolveDetectiveGuess({
       target: { ...players(1)[0], role: 'assassin' },

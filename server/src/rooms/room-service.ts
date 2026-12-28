@@ -150,6 +150,7 @@ export const roomService = {
     room.status = 'lobby'
     const hostStillHere = room.players.some((player) => player.id === room.hostId)
     room.players.forEach((player, index) => {
+      player.previousRole = player.role
       player.role = undefined
       player.isAlive = true
       player.isHost = hostStillHere ? player.id === room.hostId : index === 0

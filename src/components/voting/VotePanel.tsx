@@ -36,7 +36,7 @@ export function VotePanel({ players, playerId, votedIds }: { players: PublicPlay
           </div>
         </div>
       ) : null}
-      <p className="mt-3 text-sm font-black uppercase tracking-[0.18em] text-[#5e7381]">Ja votaram: {votedIds.length}</p>
+      <p className="mt-3 text-sm font-black uppercase tracking-[0.18em] text-[#5e7381]">Já votaram: {votedIds.length}</p>
     </section>
   )
 }
