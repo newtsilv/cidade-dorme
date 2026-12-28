@@ -18,7 +18,7 @@ import { getSocket } from '@/lib/socket'
 
 export function GameClient() {
   useSocketEvents()
-  const { game, ownRole, playerId, allyIds, messages, detectiveResult, error } = useGameStore()
+  const { game, ownRole, playerId, allyIds, messages, detectiveResult } = useGameStore()
   const [selectedVoteTargetId, setSelectedVoteTargetId] = useState<string>()
 
   if (!game) {
@@ -42,7 +42,7 @@ export function GameClient() {
 
   return (
     <GameBackdrop className="px-5 py-6" contentClassName="mx-auto max-w-7xl pt-28 md:pt-24" visibility="muted">
-      {game.phase === 'NIGHT' ? <NightActionPanel players={game.players} playerId={playerId} role={ownRole} nightTurn={game.nightTurn} allyIds={allyIds} timer={game.timer} error={error} /> : null}
+      {game.phase === 'NIGHT' ? <NightActionPanel players={game.players} playerId={playerId} role={ownRole} nightTurn={game.nightTurn} allyIds={allyIds} timer={game.timer} /> : null}
       <VoteResolutionOverlay game={game} />
       <GameResultModal game={game} />
 
@@ -70,8 +70,6 @@ export function GameClient() {
           Palpite do detetive: {detectiveResult.correct ? 'voce acertou.' : 'voce errou.'}
         </section>
       ) : null}
-
-      {error ? <p className="mb-5 rounded-xl border border-red-400/30 bg-red-500/10 p-3 text-sm text-red-100">{error}</p> : null}
 
       {game.phase === 'DAY_DISCUSSION' ? (
         <div className="grid gap-5 lg:grid-cols-[1fr_360px]">

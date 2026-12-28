@@ -22,7 +22,7 @@ export function GameBackdrop({ children, className, contentClassName, visibility
     <main className={cn('relative min-h-screen bg-[#171717] text-[#dacbb6]', className)}>
       <div
         className="fixed inset-0 bg-cover bg-[center_18%] opacity-95 saturate-90"
-        style={{ backgroundImage: `${overlays[visibility]}, url('/avatars/manel%20(4).svg')` }}
+        style={{ backgroundImage: `${overlays[visibility]}, url('/avatars/fundo.webp')` }}
       />
       <div className="fixed inset-0 bg-[radial-gradient(circle_at_18%_16%,rgba(234,200,166,0.2),transparent_24rem),radial-gradient(circle_at_82%_72%,rgba(94,115,129,0.24),transparent_28rem)] mix-blend-screen" />
       <div className="fixed inset-x-4 top-4 bottom-4 rounded-[2rem] border border-[#dacbb6]/18 sm:inset-x-6 sm:top-6 sm:bottom-6" />

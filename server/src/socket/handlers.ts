@@ -11,12 +11,13 @@ type Ack = (response: unknown) => void
 
 const DISCONNECT_GRACE_MS = 30_000
 const MAX_AVATAR_LENGTH = 40
+const CHAT_INTERVAL_MS = 500
 const NIGHT_ACTION_TYPES: NightActionType[] = ['kill', 'protect', 'guess-assassin']
 const pendingDisconnects = new Map<string, NodeJS.Timeout>()
 
 const readString = (payload: Payload, key: string): string => {
   const value = payload[key]
-  if (typeof value !== 'string') throw new Error('Dados invalidos')
+  if (typeof value !== 'string') throw new Error('Dados inválidos')
   return value
 }
 
@@ -30,7 +31,7 @@ const readAvatar = (payload: Payload): string => readString(payload, 'avatar').s
 
 const readNightActionType = (payload: Payload): NightActionType => {
   const type = NIGHT_ACTION_TYPES.find((candidate) => candidate === payload.type)
-  if (!type) throw new Error('Dados invalidos')
+  if (!type) throw new Error('Dados inválidos')
   return type
 }
 
@@ -61,6 +62,8 @@ const removePlayer = (io: Io, playerId: string) => {
 
 export const registerSocketHandlers = (io: Io) => {
   io.on('connection', (socket) => {
+    let lastChatAt = 0
+
     // O conteudo vem da rede e pode ser qualquer coisa: nada aqui pode lancar para fora,
     // porque uma excecao nao tratada derruba o processo e todas as salas.
     const handle = (event: keyof ClientToServerEvents, run: (payload: Payload, ack: Ack) => void) => {
@@ -82,7 +85,7 @@ export const registerSocketHandlers = (io: Io) => {
     const currentSession = () => {
       const room = roomService.getRoom(socket.data.roomId)
       const player = room?.players.find((candidate) => candidate.id === socket.data.playerId)
-      if (!room || !player) throw new Error('Sala nao encontrada')
+      if (!room || !player) throw new Error('Sala não encontrada')
       return { room, player }
     }
 
@@ -107,7 +110,7 @@ export const registerSocketHandlers = (io: Io) => {
       const playerId = readString(payload, 'playerId')
       const reconnected = roomService.reconnect({ roomId, playerId, token: readString(payload, 'token'), socketId: socket.id })
       if (!reconnected) {
-        ack({ ok: false, message: 'Sua sessao nesta sala expirou' })
+        ack({ ok: false, message: 'Sua sessão nesta sala expirou' })
         return
       }
       cancelPendingDisconnect(playerId)
@@ -151,8 +154,8 @@ export const registerSocketHandlers = (io: Io) => {
     handle('game:start', (_payload, ack) => {
       const { room, player } = currentSession()
       if (room.hostId !== player.id) throw new Error('Apenas o host pode iniciar')
-      if (room.status !== 'lobby') throw new Error('A partida ja comecou')
-      if (room.players.length < 4) throw new Error('Minimo de 4 jogadores para iniciar')
+      if (room.status !== 'lobby') throw new Error('A partida já começou')
+      if (room.players.length < 4) throw new Error('Mínimo de 4 jogadores para iniciar')
       room.status = 'playing'
       gameService.start({ io, roomId: room.id, players: room.players })
       emitRoom(io, room.id)
@@ -193,8 +196,10 @@ export const registerSocketHandlers = (io: Io) => {
     handle('chat:message', (payload, ack) => {
       const { room, player } = currentSession()
       const text = readString(payload, 'text')
-      if (!player.isAlive) throw new Error('Jogadores mortos nao podem conversar')
-      if (gameService.state(room.id, room.players).phase !== 'DAY_DISCUSSION') throw new Error('Chat liberado apenas durante discussao')
+      if (!player.isAlive) throw new Error('Jogadores mortos não podem conversar')
+      if (gameService.state(room.id, room.players).phase !== 'DAY_DISCUSSION') throw new Error('Chat liberado apenas durante discussão')
+      if (Date.now() - lastChatAt < CHAT_INTERVAL_MS) throw new Error('Calma! Espere um instante para enviar outra mensagem')
+      lastChatAt = Date.now()
       if (text.trim()) io.to(room.id).emit('chat:messageReceived', createMessage({ roomId: room.id, player, text }))
       ack({ ok: true })
     })
@@ -206,10 +211,10 @@ export const registerSocketHandlers = (io: Io) => {
         ack({ ok: true })
         return
       }
-      if (gameService.state(room.id, room.players).phase !== 'GAME_OVER') throw new Error('A partida ainda nao terminou')
+      if (gameService.state(room.id, room.players).phase !== 'GAME_OVER') throw new Error('A partida ainda não terminou')
       gameService.reset(room.id)
       const resetRoom = roomService.resetForReplay(room.id)
-      if (!resetRoom) throw new Error('Sala nao encontrada')
+      if (!resetRoom) throw new Error('Sala não encontrada')
       io.to(resetRoom.id).emit('game:replayed', roomService.publicRoom(resetRoom))
       emitRoom(io, resetRoom.id)
       ack({ ok: true })

@@ -138,19 +138,19 @@ export const gameService = {
     const game = games.get(roomId)
     const actor = players.find((player) => player.id === actorId)
     const target = players.find((player) => player.id === targetId)
-    if (!game || game.phase !== 'NIGHT' || game.nightTurn !== 'NIGHT_ACTIONS') throw new Error('Acao noturna indisponivel agora')
-    if (game.nightReady.has(actorId)) throw new Error('Acao noturna ja registrada')
-    if (!actor?.isAlive || !target?.isAlive) throw new Error('Jogador invalido para acao')
+    if (!game || game.phase !== 'NIGHT' || game.nightTurn !== 'NIGHT_ACTIONS') throw new Error('Ação noturna indisponível agora')
+    if (game.nightReady.has(actorId)) throw new Error('Ação noturna já registrada')
+    if (!actor?.isAlive || !target?.isAlive) throw new Error('Jogador inválido para ação')
     const actorActionType = actionTypeForRole(actor.role)
-    if (!actorActionType || type !== actorActionType) throw new Error('Seu cargo nao tem essa acao')
+    if (!actorActionType || type !== actorActionType) throw new Error('Seu cargo não tem essa ação')
     if (type === 'kill' && actor.role !== 'assassin') throw new Error('Apenas assassino pode eliminar')
-    if (type === 'protect' && actor.role !== 'doctor') throw new Error('Apenas medico pode proteger')
+    if (type === 'protect' && actor.role !== 'doctor') throw new Error('Apenas médico pode proteger')
     if (type === 'guess-assassin' && actor.role !== 'detective') throw new Error('Apenas detetive pode palpitar')
     if (type !== 'protect' && actor.id === target.id) throw new Error('Escolha outro jogador')
-    if (type === 'kill' && target.role === 'assassin') throw new Error('Voce nao pode atacar outro assassino')
+    if (type === 'kill' && target.role === 'assassin') throw new Error('Você não pode atacar outro assassino')
     if (type === 'protect' && actor.id === target.id) {
       const used = game.doctorSelfProtections[actor.id] ?? 0
-      if (used >= 3) throw new Error('Voce ja usou todas as autoprotecoes')
+      if (used >= 3) throw new Error('Você já usou todas as autoproteções')
       game.doctorSelfProtections[actor.id] = used + 1
     }
 
@@ -167,9 +167,9 @@ export const gameService = {
   continueNight({ io, players, roomId, playerId }: { io: Io; players: Player[]; roomId: string; playerId: string }) {
     const game = games.get(roomId)
     const player = players.find((candidate) => candidate.id === playerId)
-    if (!game || game.phase !== 'NIGHT' || game.nightTurn !== 'NIGHT_ACTIONS') throw new Error('Aguarde a noite comecar')
-    if (!player?.isAlive) throw new Error('Jogador morto nao participa da noite')
-    if (actionTypeForRole(player.role)) throw new Error('Seu cargo precisa escolher uma acao')
+    if (!game || game.phase !== 'NIGHT' || game.nightTurn !== 'NIGHT_ACTIONS') throw new Error('Aguarde a noite começar')
+    if (!player?.isAlive) throw new Error('Jogador morto não participa da noite')
+    if (actionTypeForRole(player.role)) throw new Error('Seu cargo precisa escolher uma ação')
 
     game.nightReady.add(playerId)
     this.finishNightIfReady({ io, players, roomId })
@@ -188,7 +188,7 @@ export const gameService = {
     const game = games.get(roomId)
     const voter = players.find((player) => player.id === voterId)
     const target = players.find((player) => player.id === targetId)
-    if (!game || game.phase !== 'DAY_DISCUSSION') throw new Error('Votacao indisponivel agora')
+    if (!game || game.phase !== 'DAY_DISCUSSION') throw new Error('Votação indisponível agora')
     if (!voter?.isAlive || !target?.isAlive) throw new Error('Apenas vivos podem votar e receber votos')
 
     game.votes[voterId] = targetId
@@ -200,8 +200,8 @@ export const gameService = {
   skip({ io, players, roomId, playerId }: { io: Io; players: Player[]; roomId: string; playerId: string }) {
     const game = games.get(roomId)
     const player = players.find((candidate) => candidate.id === playerId)
-    if (!game || game.phase !== 'DAY_DISCUSSION') throw new Error('So e possivel pular durante discussao')
-    if (!player?.isAlive) throw new Error('Jogador morto nao pode pular')
+    if (!game || game.phase !== 'DAY_DISCUSSION') throw new Error('Só é possível pular durante discussão')
+    if (!player?.isAlive) throw new Error('Jogador morto não pode pular')
     game.skips.add(playerId)
     if (game.skips.size >= players.filter((candidate) => candidate.isAlive).length) this.advance({ io, players, roomId })
   },

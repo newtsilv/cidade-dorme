@@ -13,7 +13,7 @@ const shuffle = <T>(items: T[], random: RandomSource): T[] => {
 
 export const getRoleDeck = (playerCount: number): RoleId[] => {
   if (playerCount < 4) {
-    throw new Error('Minimo de 4 jogadores para iniciar')
+    throw new Error('Mínimo de 4 jogadores para iniciar')
   }
 
   const roles: RoleId[] = ['assassin', 'detective', 'doctor']

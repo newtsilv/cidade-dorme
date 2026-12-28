@@ -12,7 +12,7 @@ import { getSocket } from '@/lib/socket'
 export function LobbyClient() {
   useSocketEvents()
   const router = useRouter()
-  const { room, playerId, error, resetSession } = useGameStore()
+  const { room, playerId, resetSession } = useGameStore()
   const me = room?.players.find((player) => player.id === playerId)
 
   if (!room) return <GameBackdrop className="grid place-items-center p-5" visibility="strong">Voltando para a sala...</GameBackdrop>
@@ -45,7 +45,6 @@ export function LobbyClient() {
           <p className="bg-[#dacbb6]/95 p-4 text-sm font-bold text-[#171717] shadow-[6px_7px_0_rgba(23,23,23,0.45)] [clip-path:polygon(2%_0,98%_3%,100%_100%,0_96%)]">
             {room.players.length < 4 ? `Faltam ${4 - room.players.length} jogador(es) para iniciar.` : 'Minimo atingido. O host pode iniciar.'}
           </p>
-          {error ? <p className="rounded-xl border border-red-400/30 bg-red-500/10 p-3 text-sm text-red-100">{error}</p> : null}
         </aside>
         <PlayerList players={room.players} />
       </div>

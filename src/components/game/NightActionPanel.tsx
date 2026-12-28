@@ -28,8 +28,8 @@ const actionDetails: Partial<Record<RoleId, { title: string; helper: string; typ
   },
 }
 
-export function NightActionPanel({ players, playerId, role, nightTurn, allyIds, timer, error }: { players: PublicPlayer[]; playerId?: string; role?: RoleId; nightTurn?: NightTurn; allyIds: string[]; timer: number; error?: string }) {
-  const { nightSubmitted: submitted, setNightSubmitted, setError } = useGameStore()
+export function NightActionPanel({ players, playerId, role, nightTurn, allyIds, timer }: { players: PublicPlayer[]; playerId?: string; role?: RoleId; nightTurn?: NightTurn; allyIds: string[]; timer: number }) {
+  const { nightSubmitted: submitted, setNightSubmitted, showAlert } = useGameStore()
   const isAlive = Boolean(players.find((player) => player.id === playerId)?.isAlive)
   const isActing = nightTurn === 'NIGHT_ACTIONS'
   const action = role ? actionDetails[role] : undefined
@@ -39,9 +39,8 @@ export function NightActionPanel({ players, playerId, role, nightTurn, allyIds, 
 
   const handleResponse = (errorOrResponse: unknown, ackResponse?: ActionResponse) => {
     const response = normalizeSocketAck(errorOrResponse, ackResponse)
-    if (!response) return setError('Servidor nao respondeu. Tente novamente.')
-    if (!response.ok) return setError(response.message)
-    setError(undefined)
+    if (!response) return showAlert('O servidor não respondeu. Tente novamente.')
+    if (!response.ok) return showAlert(response.message)
     setNightSubmitted(true)
   }
 
@@ -75,7 +74,6 @@ export function NightActionPanel({ players, playerId, role, nightTurn, allyIds, 
               {!isAlive ? 'Aguarde a cidade acordar.' : submitted ? 'Registrado. Aguardando os outros jogadores.' : action?.helper ?? 'Voce ouve barulhos suspeitos pela cidade. Clique para continuar.'}
             </p>
             <p className="font-display mt-2 text-2xl font-black text-[#eac8a6]">{formatTimer(timer)}</p>
-            {error ? <p className="mt-2 text-sm font-bold text-red-200">{error}</p> : null}
           </motion.div>
         ) : null}
 

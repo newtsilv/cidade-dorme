@@ -97,7 +97,7 @@ describe('gameService simultaneous night', () => {
 
     expect(() =>
       gameService.addNightAction({ io: io as never, roomId: 'room-1', players: table, actorId: 'doctor', targetId: 'doctor', type: 'protect' }),
-    ).toThrow('Voce ja usou todas as autoprotecoes')
+    ).toThrow('Você já usou todas as autoproteções')
   })
 
   const startNight = () => {

@@ -3,6 +3,7 @@ import type { Player, Room } from '../../../src/features/game/types'
 import { createId, createRoomCode } from '../utils/ids'
 import type { PublicRoom } from '../socket/events'
 
+const MAX_PLAYERS = 20
 const rooms = new Map<string, Room>()
 
 const toPublicRoom = (room: Room, revealRoles = false): PublicRoom => ({
@@ -39,8 +40,9 @@ export const roomService = {
 
   joinRoom({ code, name, avatar, socketId }: { code: string; name: string; avatar: string; socketId: string }) {
     const room = [...rooms.values()].find((candidate) => candidate.code === code.toUpperCase())
-    if (!room) throw new Error('Sala nao encontrada')
-    if (room.status !== 'lobby') throw new Error('Esta sala ja esta em jogo')
+    if (!room) throw new Error('Sala não encontrada')
+    if (room.status !== 'lobby') throw new Error('Esta sala já está em jogo')
+    if (room.players.length >= MAX_PLAYERS) throw new Error('Esta sala está cheia')
 
     const player: Player = {
       id: createId(),
@@ -68,7 +70,7 @@ export const roomService = {
   updateAvatar(playerId: string, avatar: string) {
     const room = this.getRoomByPlayer(playerId)
     const player = room?.players.find((candidate) => candidate.id === playerId)
-    if (!room || !player) throw new Error('Jogador nao encontrado')
+    if (!room || !player) throw new Error('Jogador não encontrado')
     player.avatar = avatar
     return room
   },

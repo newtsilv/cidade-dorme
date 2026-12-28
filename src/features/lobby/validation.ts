@@ -4,4 +4,4 @@ export const getPlayerNameError = (name: string): string | undefined => {
 }
 
 export const getJoinRoomError = (name: string, code: string): string | undefined =>
-  getPlayerNameError(name) ?? (code.trim().length < 4 ? 'Digite um codigo de sala valido.' : undefined)
+  getPlayerNameError(name) ?? (code.trim().length < 4 ? 'Digite um código de sala válido.' : undefined)

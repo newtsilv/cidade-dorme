@@ -15,26 +15,26 @@ import type { RoomResponse } from '../../server/src/socket/events'
 export default function HomePage() {
   useSocketEvents()
   const router = useRouter()
-  const { name, avatar, setName, setAvatar, startSession, setRoom, setError, error } = useGameStore()
+  const { name, avatar, setName, setAvatar, startSession, setRoom, showAlert } = useGameStore()
   const [code, setCode] = useState('')
 
   const createRoom = () => {
     const validationError = getPlayerNameError(name)
     if (validationError) {
-      setError(validationError)
+      showAlert(validationError)
       return
     }
 
     const socket = getSocket()
     if (!socket.connected) {
-      setError('Conectando ao servidor... tente de novo em alguns segundos. Rode npm run dev para subir o backend junto.')
+      showAlert('Ainda conectando ao servidor. Tente de novo em alguns segundos.')
       return
     }
 
     socket.emit('room:create', { name, avatar }, (errorOrResponse: unknown, ackResponse?: RoomResponse) => {
       const response = normalizeSocketAck(errorOrResponse, ackResponse)
-      if (!response) return setError('Servidor nao respondeu. Tente novamente em alguns segundos.')
-      if (!response.ok) return setError(response.message)
+      if (!response) return showAlert('O servidor não respondeu. Tente novamente em alguns segundos.')
+      if (!response.ok) return showAlert(response.message)
       startSession({ roomId: response.roomId, playerId: response.playerId, token: response.token })
       setRoom(response.room)
       router.push(`/room/${response.roomId}`)
@@ -44,20 +44,20 @@ export default function HomePage() {
   const joinRoom = () => {
     const validationError = getJoinRoomError(name, code)
     if (validationError) {
-      setError(validationError)
+      showAlert(validationError)
       return
     }
 
     const socket = getSocket()
     if (!socket.connected) {
-      setError('Conectando ao servidor... tente de novo em alguns segundos. Rode npm run dev para subir o backend junto.')
+      showAlert('Ainda conectando ao servidor. Tente de novo em alguns segundos.')
       return
     }
 
     socket.emit('room:join', { code, name, avatar }, (errorOrResponse: unknown, ackResponse?: RoomResponse) => {
       const response = normalizeSocketAck(errorOrResponse, ackResponse)
-      if (!response) return setError('Servidor nao respondeu. Tente novamente em alguns segundos.')
-      if (!response.ok) return setError(response.message)
+      if (!response) return showAlert('O servidor não respondeu. Tente novamente em alguns segundos.')
+      if (!response.ok) return showAlert(response.message)
       startSession({ roomId: response.roomId, playerId: response.playerId, token: response.token })
       setRoom(response.room)
       router.push(`/room/${response.roomId}`)
@@ -116,7 +116,6 @@ export default function HomePage() {
                   Entrar
                 </Button>
               </div>
-              {error ? <p className="rounded-xl border border-red-500/40 bg-red-500/15 p-3 text-sm font-bold text-red-950">{error}</p> : null}
             </div>
           </div>
         </div>
