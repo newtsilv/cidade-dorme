@@ -19,9 +19,12 @@ body {
   color: #f8fafc;
 }
 
-button,
-input {
-  font: inherit;
+/* Na camada base, para as classes de fonte dos botoes continuarem valendo. */
+@layer base {
+  button,
+  input {
+    font: inherit;
+  }
 }
 
 .card-back {

@@ -1,9 +1,9 @@
 import { sanitizePlayers } from '../../../src/features/game/rules'
-import type { Player, Room } from '../../../src/features/game/types'
+import { MAX_PLAYERS, type Player, type Room } from '../../../src/features/game/types'
+import { nextBotIdentity } from '../game/bots'
 import { createId, createRoomCode } from '../utils/ids'
 import type { PublicRoom } from '../socket/events'
 
-const MAX_PLAYERS = 20
 const rooms = new Map<string, Room>()
 
 const toPublicRoom = (room: Room, revealRoles = false): PublicRoom => ({
@@ -58,6 +58,30 @@ export const roomService = {
     return { room, player }
   },
 
+  setBots(room: Room, count: number) {
+    if (room.status !== 'lobby') throw new Error('Só dá para mudar os bots antes da partida')
+    const humans = room.players.filter((player) => !player.isBot).length
+    if (!Number.isInteger(count) || count < 0) throw new Error('Quantidade de bots inválida')
+    if (humans + count > MAX_PLAYERS) throw new Error(`A sala aceita no máximo ${MAX_PLAYERS} jogadores`)
+
+    let botCount = room.players.length - humans
+    for (; botCount > count; botCount -= 1) {
+      room.players.splice(room.players.findLastIndex((player) => player.isBot), 1)
+    }
+    for (; botCount < count; botCount += 1) {
+      room.players.push({
+        id: createId(),
+        ...nextBotIdentity(room.players),
+        isAlive: true,
+        isHost: false,
+        isConnected: true,
+        isBot: true,
+        socketId: '',
+        token: createId(),
+      })
+    }
+  },
+
   getRoom(roomId?: string) {
     return roomId ? rooms.get(roomId) : undefined
   },
@@ -103,15 +127,16 @@ export const roomService = {
 
     // Altera a lista no lugar: os timers da partida guardam referencia a este array.
     room.players.splice(room.players.findIndex((player) => player.id === playerId), 1)
-    if (room.players.length === 0) {
+    const nextHost = room.players.find((player) => !player.isBot)
+    if (!nextHost) {
       rooms.delete(room.id)
       return undefined
     }
 
     if (room.hostId === playerId) {
-      room.hostId = room.players[0].id
-      room.players.forEach((player, index) => {
-        player.isHost = index === 0
+      room.hostId = nextHost.id
+      room.players.forEach((player) => {
+        player.isHost = player.id === nextHost.id
       })
     }
 
@@ -125,6 +150,7 @@ export const roomService = {
     room.status = 'lobby'
     const hostStillHere = room.players.some((player) => player.id === room.hostId)
     room.players.forEach((player, index) => {
+      player.previousRole = player.role
       player.role = undefined
       player.isAlive = true
       player.isHost = hostStillHere ? player.id === room.hostId : index === 0

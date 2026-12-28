@@ -9,7 +9,10 @@ type Io = Server<ClientToServerEvents, ServerToClientEvents, InterServerEvents, 
 type Payload = Record<string, unknown>
 type Ack = (response: unknown) => void
 
+/** Queda de conexao: tempo para o sinal voltar. */
 const DISCONNECT_GRACE_MS = 30_000
+/** Aba fechada: so o bastante para uma pagina recarregada reconectar. */
+const CLOSED_TAB_GRACE_MS = 6_000
 const MAX_AVATAR_LENGTH = 40
 const CHAT_INTERVAL_MS = 500
 const NIGHT_ACTION_TYPES: NightActionType[] = ['kill', 'protect', 'guess-assassin']
@@ -151,6 +154,14 @@ export const registerSocketHandlers = (io: Io) => {
       ack({ ok: true })
     })
 
+    handle('room:setBots', (payload, ack) => {
+      const { room, player } = currentSession()
+      if (room.hostId !== player.id) throw new Error('Apenas o host pode mudar os bots')
+      roomService.setBots(room, Number(payload.count))
+      emitRoom(io, room.id)
+      ack({ ok: true })
+    })
+
     handle('game:start', (_payload, ack) => {
       const { room, player } = currentSession()
       if (room.hostId !== player.id) throw new Error('Apenas o host pode iniciar')
@@ -225,14 +236,15 @@ export const registerSocketHandlers = (io: Io) => {
       ack({ ok: true })
     })
 
-    socket.on('disconnect', () => {
+    socket.on('disconnect', (reason) => {
       const { playerId } = socket.data
       const room = roomService.disconnect(playerId, socket.id)
       if (!room || !playerId) return
 
       emitRoom(io, room.id)
       cancelPendingDisconnect(playerId)
-      pendingDisconnects.set(playerId, setTimeout(() => removePlayer(io, playerId), DISCONNECT_GRACE_MS))
+      const grace = reason === 'client namespace disconnect' ? CLOSED_TAB_GRACE_MS : DISCONNECT_GRACE_MS
+      pendingDisconnects.set(playerId, setTimeout(() => removePlayer(io, playerId), grace))
     })
   })
 }

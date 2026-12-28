@@ -79,7 +79,7 @@ export default function HomePage() {
             Crie uma sala, chame a mesa e descubra quem acorda quando todo mundo finge que dorme.
           </p>
           <div className="mt-7 flex flex-wrap gap-3">
-            {['Noite', 'Suspeitos', 'Votacao'].map((label) => (
+            {['Noite', 'Suspeitos', 'Votação'].map((label) => (
               <span key={label} className="rounded-full border-2 border-[#171717] bg-[#eac8a6] px-3 py-2 text-[0.68rem] font-black uppercase tracking-[0.2em] text-[#171717] shadow-[4px_4px_0_#5e7381]">
                 {label}
               </span>
@@ -108,7 +108,7 @@ export default function HomePage() {
               <div className="flex gap-2">
                 <Input
                   className="border-0 border-b-4 border-[#171717] bg-[#eac8a6]/70 px-1 text-[#171717] placeholder:text-[#171717]/55 focus:border-[#5e7381] focus:ring-0"
-                  placeholder="Codigo"
+                  placeholder="Código"
                   value={code}
                   onChange={(event) => setCode(event.target.value.toUpperCase())}
                 />

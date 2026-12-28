@@ -3,7 +3,7 @@ import type { Role, RoleId } from './types'
 export const ROLES: Record<RoleId, Role> = {
   citizen: {
     id: 'citizen',
-    name: 'Cidadao',
+    name: 'Cidadão',
     description: 'Descubra os assassinos e vote para salvar a cidade.',
     team: 'citizens',
     actionType: 'none',
@@ -11,20 +11,20 @@ export const ROLES: Record<RoleId, Role> = {
   assassin: {
     id: 'assassin',
     name: 'Assassino',
-    description: 'Escolha uma vitima durante a noite e sobreviva ate dominar a cidade.',
+    description: 'Escolha uma vítima durante a noite e sobreviva até dominar a cidade.',
     team: 'assassins',
     actionType: 'kill',
   },
   detective: {
     id: 'detective',
     name: 'Detetive',
-    description: 'Dê um palpite de quem e assassino. O sistema dira apenas se acertou.',
+    description: 'Dê um palpite de quem é assassino. O sistema dirá apenas se acertou.',
     team: 'citizens',
     actionType: 'guess-assassin',
   },
   doctor: {
     id: 'doctor',
-    name: 'Medico',
+    name: 'Médico',
     description: 'Proteja uma pessoa por noite para impedir uma morte.',
     team: 'citizens',
     actionType: 'protect',
@@ -32,7 +32,7 @@ export const ROLES: Record<RoleId, Role> = {
   liar: {
     id: 'liar',
     name: 'Mentiroso',
-    description: 'Venca sozinho se a cidade votar para eliminar voce.',
+    description: 'Vença sozinho se a cidade votar para eliminar você.',
     team: 'solo',
     actionType: 'none',
   },

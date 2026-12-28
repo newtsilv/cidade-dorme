@@ -30,17 +30,22 @@ export type Player = {
   name: string
   avatar: string
   role?: RoleId
+  /** Cargo da partida anterior, usado so para variar o sorteio. */
+  previousRole?: RoleId
   isAlive: boolean
   isHost: boolean
   isConnected: boolean
+  isBot?: boolean
   socketId: string
   /** Segredo de reconexao. Nunca enviar para outros jogadores. */
   token: string
 }
 
-export type PublicPlayer = Omit<Player, 'role' | 'socketId' | 'token'> & {
+export type PublicPlayer = Omit<Player, 'role' | 'previousRole' | 'socketId' | 'token'> & {
   role?: RoleId
 }
+
+export const MAX_PLAYERS = 20
 
 export type RoomStatus = 'lobby' | 'playing' | 'finished'
 

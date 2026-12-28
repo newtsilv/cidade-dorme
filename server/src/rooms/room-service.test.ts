@@ -41,6 +41,29 @@ describe('roomService connection recovery', () => {
     expect(player.isConnected).toBe(true)
   })
 
+  test('adds and removes bots, and closes the room when only bots remain', () => {
+    const { room, player } = roomService.createRoom({ name: 'Host', avatar: 'emanuel', socketId: 'socket-1' })
+    const botCount = () => room.players.filter((candidate) => candidate.isBot).length
+    roomService.setBots(room, 5)
+    expect(botCount()).toBe(5)
+    expect(new Set(room.players.map((candidate) => candidate.name)).size).toBe(6)
+    roomService.setBots(room, 2)
+    expect(botCount()).toBe(2)
+    expect(() => roomService.setBots(room, 20)).toThrow('no máximo 20')
+    expect(() => roomService.setBots(room, Number.NaN)).toThrow('inválida')
+
+    expect(roomService.leave(player.id)).toBeUndefined()
+    expect(roomService.getRoom(room.id)).toBeUndefined()
+  })
+
+  test('never makes a bot the host', () => {
+    const { room, player } = roomService.createRoom({ name: 'Host', avatar: 'emanuel', socketId: 'socket-1' })
+    roomService.setBots(room, 3)
+    const { player: guest } = roomService.joinRoom({ code: room.code, name: 'Guest', avatar: 'newt', socketId: 'socket-2' })
+    roomService.leave(player.id)
+    expect(room.hostId).toBe(guest.id)
+  })
+
   test('keeps the same players array and passes host on when someone leaves', () => {
     const { room, player } = roomService.createRoom({ name: 'Host', avatar: 'emanuel', socketId: 'socket-1' })
     const { player: guest } = roomService.joinRoom({ code: room.code, name: 'Guest', avatar: 'newt', socketId: 'socket-2' })
