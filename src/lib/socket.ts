@@ -26,6 +26,13 @@ export const getSocket = (): Socket<ServerToClientEvents, ClientToServerEvents> 
       reconnectionDelayMax: 10_000,
       timeout: 20_000,
     })
+    const currentSocket = socket
+    // Fechar a aba avisa o servidor na hora. Recarregar tambem passa por aqui, e a pagina nova reconecta.
+    window.addEventListener('pagehide', () => currentSocket.disconnect())
+    // Voltou pelo historico do navegador, com a pagina ainda em memoria.
+    window.addEventListener('pageshow', (event) => {
+      if (event.persisted) currentSocket.connect()
+    })
   }
   return socket
 }
